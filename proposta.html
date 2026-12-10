@@ -636,7 +636,7 @@
 
         <div class="signature-section">
             <div class="signature-box signature-company">
-                <p class="assinatura-nome">Maciel Monteiro do Vale</p>
+                <p id="assinatura-responsavel" class="assinatura-nome">Maciel Monteiro do Vale</p>
                 <div class="signature-line"></div>
                 <p>Nevixa Engenharia</p>
                 <span>Responsável Técnico / Comercial</span>
@@ -771,6 +771,10 @@
             document.getElementById('prop-validade').innerText = dataCriacao.toLocaleDateString('pt-BR');
             
             document.getElementById('prop-equip').innerText = q.equipamento || "Avulso / Nenhum";
+            const elAssinaturaResp = document.getElementById('assinatura-responsavel');
+            if (elAssinaturaResp) {
+                elAssinaturaResp.innerText = q.assinaturaResponsavel || "Maciel Monteiro do Vale";
+            }
             document.getElementById('assinatura-cliente').innerText = q.cliente || "Cliente";
             
             if (q.observacoes && q.observacoes.trim() !== "") {

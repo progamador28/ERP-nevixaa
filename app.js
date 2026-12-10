@@ -5808,6 +5808,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 cliente: cliente,
                 cnpj: (document.getElementById("orc-cnpj") ? document.getElementById("orc-cnpj").value : "").trim(),
                 condicaoPagamento: document.getElementById("orc-condicao-pagamento") ? document.getElementById("orc-condicao-pagamento").value : "vista",
+                assinaturaResponsavel: document.getElementById("orc-assinatura-responsavel") ? document.getElementById("orc-assinatura-responsavel").value : "Maciel Monteiro do Vale",
                 endereco: document.getElementById("orc-endereco").value || "-",
                 contato: document.getElementById("orc-contato").value || "-",
                 email: document.getElementById("orc-email").value || "-",
@@ -5917,6 +5918,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 cliente: cliente,
                 cnpj: (document.getElementById("orc-cnpj") ? document.getElementById("orc-cnpj").value : "").trim(),
                 condicaoPagamento: document.getElementById("orc-condicao-pagamento") ? document.getElementById("orc-condicao-pagamento").value : "vista",
+                assinaturaResponsavel: document.getElementById("orc-assinatura-responsavel") ? document.getElementById("orc-assinatura-responsavel").value : "Maciel Monteiro do Vale",
                 endereco: endereco,
                 contato: contato,
                 email: email,
@@ -6316,6 +6318,10 @@ window.baixarPdfOrcamento = async function(id) {
         document.getElementById('pdf-prop-data').innerText = dataStr;
         document.getElementById('pdf-prop-validade').innerText = validadeStr;
         document.getElementById('pdf-prop-equip').innerText = q.equipamento || "Avulso / Nenhum";
+        const elPdfAssinaturaResp = document.getElementById('pdf-assinatura-responsavel');
+        if (elPdfAssinaturaResp) {
+            elPdfAssinaturaResp.innerText = q.assinaturaResponsavel || "Maciel Monteiro do Vale";
+        }
         document.getElementById('pdf-assinatura-cliente').innerText = q.cliente || "Cliente";
 
         // Observações

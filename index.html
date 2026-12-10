@@ -1025,6 +1025,19 @@
                         </div>
                     </div>
 
+                    <div class="card mb-20">
+                        <h3 class="section-title">Assinatura do Documento</h3>
+                        <div class="form-grid">
+                            <div class="form-group" style="grid-column: 1 / -1;">
+                                <label>Selecione quem assina o orçamento:</label>
+                                <select id="orc-assinatura-responsavel" class="form-control" style="padding: 10px; font-size: 14px;">
+                                    <option value="Maciel Monteiro do Vale">Maciel Monteiro do Vale</option>
+                                    <option value="Joabe Lima Mendes">Joabe Lima Mendes</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
 <div style="display: flex; align-items: center; gap: 10px; background: var(--color-bg-card); border: 1px solid var(--color-border); padding: 15px; border-radius: 8px; margin-bottom: 20px;">
                         <input type="checkbox" id="orc-cadastrar-cliente" style="width: 20px; height: 20px; cursor: pointer; background: var(--color-bg-input);">
                         <label for="orc-cadastrar-cliente" style="margin: 0; font-weight: bold; cursor: pointer;">Cadastrar este Cliente e Equipamento no sistema Nevixa</label>
@@ -1140,7 +1153,7 @@
 
                     <div class="signature-section pdf-signature-area">
                         <div class="pdf-signature-column">
-                            <p class="pdf-signature-name pdf-signature-script">Maciel Monteiro do Vale</p>
+                            <p id="pdf-assinatura-responsavel" class="pdf-signature-name pdf-signature-script">Maciel Monteiro do Vale</p>
                             <div class="pdf-signature-line"></div>
                             <p class="pdf-signature-company">Nevixa Engenharia</p>
                             <span class="pdf-signature-role">Responsável Técnico / Comercial</span>
