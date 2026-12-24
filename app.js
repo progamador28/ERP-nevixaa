@@ -617,6 +617,13 @@ function setCurrentDateHeader() {
 // ==========================================================================
 // AUTENTICAÇÃ E SESSÃO DE USUÁRIO
 // ==========================================================================
+// Prazo do chamado: abertura + horas de SLA (usado no painel e na lista de chamados)
+function vencimentoSLA(tk) {
+    const limite = new Date(tk.dataAbertura);
+    limite.setHours(limite.getHours() + Number(tk.slaHoras));
+    return limite;
+}
+
 async function sairDaConta() {
     await filaNuvem; // termina de salvar antes de sair
     // O registro do login fica pendente até a primeira gravação: salva agora em vez de avisar à toa
@@ -1211,13 +1218,16 @@ function renderDashboard() {
         state.tickets.forEach(tk => {
             if (tk.status !== "Concluído" && tk.status !== "Encerrado" && tk.status !== "Cancelado") {
                 countAbertas++;
-                if (tk.slaVencimento && new Date(tk.slaVencimento) < now) {
+                if (vencimentoSLA(tk) <= now) {
                     countAtrasadas++;
                 }
             }
         });
         elAb.innerText = countAbertas;
         elAtr.innerText = countAtrasadas;
+        const avisoAtraso = document.getElementById("dash-geral-os-atrasadas-aviso");
+        avisoAtraso.className = countAtrasadas ? "trend trend-down" : "trend trend-up";
+        avisoAtraso.innerText = countAtrasadas ? "Requer atenção imediata" : "Nenhum atraso";
         elEq.innerText = state.equipments.length;
     }
 
@@ -2248,9 +2258,7 @@ function renderChamados() {
         else if (tk.status === "Encerrado") statusClass = "badge-success";
         
         // Calcular tempo restante do SLA regressivo
-        const dataAbertura = new Date(tk.dataAbertura);
-        const dataLimiteSLA = new Date(dataAbertura);
-        dataLimiteSLA.setHours(dataAbertura.getHours() + tk.slaHoras);
+        const dataLimiteSLA = vencimentoSLA(tk);
         
         let tempoRestanteHTML = "";
         let actionBtn = "";

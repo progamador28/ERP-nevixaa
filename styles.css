@@ -3079,3 +3079,9 @@ body.light-mode #billing-reminders-box { background: #ffffff !important; }
         color: #0f172a !important;
     }
 }
+
+/* No toque, sem a moldura laranja do Android; no computador ela continua, para quem usa o teclado */
+@media (hover: none) and (pointer: coarse) {
+    a:focus,
+    button:focus { outline: none; }
+}
