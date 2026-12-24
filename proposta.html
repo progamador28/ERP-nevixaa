@@ -549,7 +549,7 @@
                 <h1 id="prop-numero">PROPOSTA COMERCIAL NÚM. ----</h1>
                 <p><strong>NEVIXA ENGENHARIA COMERCIO & SERVICOS LTDA</strong></p>
                 <p>CNPJ: 63.591.634/0001-86</p>
-                <p>Rodovia Duca Serra, 385 - Central, Santana - AP</p>
+                <p>Av. Local 47, Porto Santana, Santana/AP, CEP 68930-362</p>
                 <p>Telefone: +55 (96) 98403-4257</p>
                 <p>E-mail: nevixaengenharia@gmail.com</p>
             </div>
@@ -663,11 +663,10 @@
         const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imx3ZmpubXVkdGx5Ym5uZmd0Z2FnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI5NTAzNTIsImV4cCI6MjA5ODUyNjM1Mn0.plYp6N1-gQDk3O8mY6IbGcyVyCby0oCg9rGtodD6WK4";
         const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-        let dadosSistemaGlobal = null;
         let idOrcamento = null;
         let orcamentoGlobal = null;
 
-        const PHONE_NUMBER = "559898403425"; // Telefone para envio do WhatsApp
+        const PHONE_NUMBER = "5596984034257"; // Telefone para envio do WhatsApp
 
         // Função de formatação monetária
         function formatCurrency(val) {
@@ -691,20 +690,10 @@
             }
 
             try {
-                // 1. Busca os dados_sistema de forma anônima
-                const { data, error } = await supabaseClient
-                    .from('dados_sistema')
-                    .select('dados')
-                    .eq('id', 1)
-                    .single();
-
+                // Busca somente esta proposta; o restante do ERP não é acessível por aqui
+                const { data, error } = await supabaseClient.rpc('proposta_publica', { p_id: idOrcamento });
                 if (error) throw error;
-                
-                dadosSistemaGlobal = data.dados;
-                const cotacoes = dadosSistemaGlobal.quotations || [];
-                
-                // 2. Encontra a cotação
-                orcamentoGlobal = cotacoes.find(q => q.id === idOrcamento);
+                orcamentoGlobal = data;
 
                 if (!orcamentoGlobal) {
                     alert("Proposta não encontrada ou removida do sistema.");
@@ -817,7 +806,7 @@
                     tbody.innerHTML += `
                         <tr>
                             <td class="col-qty">1</td>
-                            <td class="col-desc">Mão de Obra / Serviços de Engenharia Clínica</td>
+                            <td class="col-desc">Mão de Obra / Serviços de manutenção de equipamentos médicos e diagnóstico por imagem</td>
                             <td class="col-price">${formatCurrency(q.valorServicos)}</td>
                             <td class="col-total">${formatCurrency(q.valorServicos)}</td>
                         </tr>
@@ -922,36 +911,16 @@
             closeModal();
             
             const botoes = document.querySelectorAll('.action-bar .btn');
+            const textosBotoes = [...botoes].map(b => b.innerHTML);
             botoes.forEach(b => b.disabled = true);
             botoes.forEach(b => b.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Processando...');
 
             try {
-
-                // 1. Precisamos baixar novamente o estado global fresquinho para evitar sobrescrever dados recentes
-                const { data, error } = await supabaseClient
-                    .from('dados_sistema')
-                    .select('dados')
-                    .eq('id', 1)
-                    .single();
-
+                // O banco confere validade e situação e grava somente a resposta
+                const { error } = await supabaseClient.rpc('responder_proposta', {
+                    p_id: idOrcamento, p_resposta: resposta, p_documento: cpfAssinatura
+                });
                 if (error) throw error;
-                
-                const cloudData = data.dados;
-                
-                // 2. Modifica a cotação no array
-                const index = cloudData.quotations.findIndex(q => q.id === idOrcamento);
-                if (index === -1) throw new Error("Cotação não encontrada no servidor.");
-                
-                cloudData.quotations[index].status = resposta;
-                if(resposta === 'Aprovado') cloudData.quotations[index].cpfAssinatura = cpfAssinatura;
-
-                // 3. Salva de volta
-                const { error: updateError } = await supabaseClient
-                    .from('dados_sistema')
-                    .update({ dados: cloudData })
-                    .eq('id', 1);
-
-                if (updateError) throw updateError;
 
                 // Sucesso
                 orcamentoGlobal.status = resposta;
@@ -970,8 +939,9 @@
 
             } catch (err) {
                 console.error(err);
-                alert("Ocorreu um erro ao enviar sua resposta. Por favor, tente novamente ou entre em contato pelo telefone.");
+                alert(err.code === '22023' ? err.message : "Ocorreu um erro ao enviar sua resposta. Por favor, tente novamente ou entre em contato pelo telefone.");
                 // Restaura botões
+                botoes.forEach((b, i) => { b.disabled = false; b.innerHTML = textosBotoes[i]; });
                 renderizarProposta(); 
             }
         }

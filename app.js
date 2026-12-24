@@ -129,9 +129,13 @@ async function realizarLoginReal(email, senha) {
 
         sessionStorage.setItem("nevixa_current_user", JSON.stringify(usuarioSessao));
         
+        // Os dados só podem ser lidos depois do login
+        await initDatabase();
+
         // Esconde a tela de login e inicializa o painel do sistema
         document.getElementById("login-overlay").classList.remove("active");
         checkAuth();
+        if (baseNuvem && perfil.papel !== 'cliente') checkPreventivasAutomaticas();
         
         // Log de Auditoria
         if (typeof addAuditLog === 'function') {
@@ -157,7 +161,8 @@ async function realizarCadastroReal(nome, email, senha, papelEscolhido) {
             password: senha,
             options: {
                 data: {
-                    nome: nome
+                    nome: nome,
+                    papel: papelEscolhido || 'tecnico' // apenas o pedido: quem define é o administrador
                 }
             }
         });
@@ -168,22 +173,8 @@ async function realizarCadastroReal(nome, email, senha, papelEscolhido) {
             return;
         }
 
-        // 2. Garantir a criação do perfil no banco como 'pendente'
+        // 2. O próprio banco cria o perfil, sempre como 'pendente'
         if (data?.user) {
-            const { error: insertError } = await supabaseClient
-                .from('perfis')
-                .upsert({ 
-                    id: data.user.id,
-                    email: email,
-                    nome: nome,
-                    papel: papelEscolhido || 'tecnico',
-                    status: 'pendente'
-                });
-
-            if (insertError) {
-                console.warn("Aviso: Falha ao inserir perfil no banco.", insertError);
-            }
-
             uiAlert("Cadastro realizado com sucesso! Aguarde até que um Administrador da NEVIXA ENGENHARIA aprove o seu acesso para poder entrar no sistema.");
             
             // Fazer o signOut (deslogar) imediatamente, pois ele está pendente e não deve entrar
@@ -243,7 +234,7 @@ const MOCK_TICKETS = [
         dataFimAtendimento: "2026-07-01T18:45:00",
         descricaoServico: "Substituição de escovas de carvão desgastadas no motor do gantry, limpeza dos filtros de ar de refrigeração e testes de calibração final com calibrador biométrico fluke. Equipamento testado e liberado para uso clínico.",
         responsavelNome: "Dra. Mariana Ramos",
-        responsavelCargo: "Diretora de Engenharia Clínica",
+        responsavelCargo: "Diretora Técnica",
         responsavelAssinatura: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='60'><path d='M10,40 C50,10 90,20 130,5 C170,-10 180,45 100,35 C50,30 20,40 160,30' fill='none' stroke='%232563eb' stroke-width='3'/></svg>",
         fotos: [
             { titulo: "Antes (Defeito no Motor)", url: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='120'><rect width='100%' height='100%' fill='%232a1010'/><line x1='20' y1='20' x2='140' y2='100' stroke='%23ef4444' stroke-width='4'/><line x1='140' y1='20' x2='20' y2='100' stroke='%23ef4444' stroke-width='4'/><text x='50%' y='50%' dominant-baseline='middle' text-anchor='middle' fill='%23f87171' font-size='12' font-family='sans-serif'>BOBINA QUEIMADA</text></svg>" },
@@ -344,17 +335,17 @@ document.addEventListener("DOMContentLoaded", async () => {
     
     await initDatabase(); // Inicializa o banco de dados (localStorage ou Mock)
     
-    // Auto-gerar preventivas se necessário
-    if (typeof checkPreventivasAutomaticas === 'function') {
-        checkPreventivasAutomaticas();
-    }
-    
     if (typeof verificarAcessoRecuperacaoSenha === 'function') {
         verificarAcessoRecuperacaoSenha();
     }
     
     checkAuth();
     initMobileNavigation();
+    // Auto-gerar preventivas se necessário (somente equipe, com os dados da nuvem carregados)
+    const usuarioSalvo = JSON.parse(sessionStorage.getItem("nevixa_current_user") || "null");
+    if (baseNuvem && usuarioSalvo && usuarioSalvo.papel !== "cliente") {
+        checkPreventivasAutomaticas();
+    }
     setupEventListeners();
     setupSignatureCanvas();
     setCurrentDateHeader();
@@ -372,7 +363,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     // Sincronização multi-abas em tempo real (Sincronismo Operacional)
     window.addEventListener("storage", async (e) => {
         if (e.key && e.key.startsWith("nevixa_")) {
+            if (!state.currentUser) return;
             await initDatabase();
+            if (!sessionStorage.getItem("nevixa_current_user")) { window.location.reload(); return; } // saiu em outra aba
             renderApp();
         }
     });
@@ -382,16 +375,23 @@ document.addEventListener("DOMContentLoaded", async () => {
 });
 
 // Inicializa o banco de dados carregando da Nuvem (Supabase) ou usando LocalStorage/Mock
-async function initDatabase() {
+function initDatabase() {
+    return naFila(carregarDaNuvem); // espera os salvamentos em andamento
+}
+
+async function carregarDaNuvem() {
+    baseNuvem = null;
     try {
-        const { data, error } = await supabaseClient
-            .from('dados_sistema')
-            .select('dados')
-            .eq('id', 1)
-            .single();
+        const { data: { session } } = await supabaseClient.auth.getSession();
+        if (!session) {
+            // Sem login válido não há dados: volta para a tela de entrada
+            sessionStorage.removeItem("nevixa_current_user");
+            return;
+        }
+        const { data: cloud, error } = await supabaseClient.rpc('carregar_dados');
+        if (error) throw error;
             
-        if (data && data.dados) {
-            const cloud = data.dados;
+        if (cloud) {
             state.invoices = cloud.invoices || [];
             state.transactions = cloud.transactions || [];
             state.equipments = cloud.equipments || [];
@@ -413,10 +413,14 @@ async function initDatabase() {
             const inputRateio = document.getElementById("input-bi-rateio-perc");
             if (inputRateio) inputRateio.value = state.rateioConfig;
             
+            baseNuvem = fotografarNuvem(cloud);
+            CONFIGS.forEach(c => { baseNuvem.config[c] = JSON.stringify(state[c]); });
+
             saveStateToLocalStorageOnly(); // Mantém cache local atualizado
             console.log("Banco de dados sincronizado com a Nuvem (Supabase) com sucesso!");
             return;
         }
+        baseNuvem = fotografarNuvem({}); // banco novo, ainda vazio
     } catch (err) {
         console.warn("Aviso: Nuvem não inicializada ou vazia, usando LocalStorage...", err);
     }
@@ -474,33 +478,102 @@ async function initDatabase() {
     // vai sobrescrever o banco de dados na nuvem com arrays vazios, apagando tudo!
 }
 
-// Salva dados no LocalStorage e no Servidor Supabase
+// ==========================================================================
+// SINCRONIZAÇÃO COM A NUVEM
+// O banco não aceita mais leitura nem gravação direta: tudo passa por funções que
+// conferem o usuário. Só é enviado o que mudou desde a última
+// carga, então duas pessoas podem salvar ao mesmo tempo sem uma apagar a outra.
+// ==========================================================================
+const COLECOES = ["invoices", "transactions", "equipments", "calibrators", "quotations", "tickets", "timesheets", "documents"];
+const CONFIGS = ["taxConfig", "rateioConfig", "userPermissions"];
+let baseNuvem = null; // Última versão conhecida da nuvem. Sem ela, nada é gravado.
+let filaNuvem = Promise.resolve();
+
+function naFila(tarefa) {
+    const vez = filaNuvem.then(tarefa);
+    filaNuvem = vez.catch(() => {});
+    return vez;
+}
+
+function fotografarNuvem(dados) {
+    const base = { colecoes: {}, config: {}, logs: new Set((dados.auditLogs || []).map(l => JSON.stringify(l))) };
+    COLECOES.forEach(c => { base.colecoes[c] = new Map((dados[c] || []).map(x => [String(x.id), JSON.stringify(x)])); });
+    CONFIGS.forEach(c => { base.config[c] = JSON.stringify(dados[c]); });
+    return base;
+}
+
+function copiarEstado() {
+    return JSON.parse(JSON.stringify(Object.fromEntries([...COLECOES, ...CONFIGS, "auditLogs"].map(c => [c, state[c]]))));
+}
+
+function calcularMudancas(base, atual) {
+    const p = { colecoes: {}, config: {}, logs: (atual.auditLogs || []).filter(l => !base.logs.has(JSON.stringify(l))) };
+    let total = p.logs.length;
+    COLECOES.forEach(c => {
+        const antes = base.colecoes[c], vistos = new Set(), m = { novos: [], alterados: [], excluidos: [] };
+        (atual[c] || []).forEach(x => {
+            const id = String(x.id);
+            vistos.add(id);
+            if (!antes.has(id)) { m.novos.push(x); return; }
+            if (antes.get(id) === JSON.stringify(x)) return;
+            // Envia somente os campos alterados, para não desfazer o que outra pessoa mudou no mesmo registro
+            const velho = JSON.parse(antes.get(id)), campos = {};
+            Object.keys(x).forEach(k => { if (JSON.stringify(x[k]) !== JSON.stringify(velho[k])) campos[k] = x[k]; });
+            const remover = Object.keys(velho).filter(k => !(k in x));
+            if (Object.keys(campos).length || remover.length) m.alterados.push({ id, campos, remover });
+        });
+        antes.forEach((_, id) => { if (!vistos.has(id)) m.excluidos.push(id); });
+        const n = m.novos.length + m.alterados.length + m.excluidos.length;
+        if (n) { p.colecoes[c] = m; total += n; }
+    });
+    CONFIGS.forEach(c => {
+        if (atual[c] !== undefined && JSON.stringify(atual[c]) !== base.config[c]) { p.config[c] = atual[c]; total++; }
+    });
+    return total ? p : null;
+}
+
+let avisoNuvemAberto = false;
+function avisarFalhaNuvem(texto) {
+    if (avisoNuvemAberto) return;
+    avisoNuvemAberto = true;
+    setTimeout(() => { avisoNuvemAberto = false; }, 15000);
+    uiAlert(texto);
+}
+
+// Salva dados no LocalStorage e envia as mudanças para a nuvem
 async function saveStateToLocalStorage() {
     saveStateToLocalStorageOnly();
-    
-    const dataToSave = {
-        invoices: state.invoices,
-        transactions: state.transactions,
-        equipments: state.equipments,
-        calibrators: state.calibrators,
-        quotations: state.quotations,
-        tickets: state.tickets,
-        timesheets: state.timesheets,
-        documents: state.documents,
-        auditLogs: state.auditLogs,
-        taxConfig: state.taxConfig,
-        rateioConfig: state.rateioConfig,
-        userPermissions: state.userPermissions
-    };
-    
-    try {
-        const { error } = await supabaseClient
-            .from('dados_sistema')
-            .upsert({ id: 1, dados: dataToSave });
-            
-        if (error) console.error('Erro ao salvar estado no Supabase:', error);
-    } catch (err) {
-        console.error('Falha de conexão ao salvar na nuvem:', err);
+    let recarregar = false;
+    await naFila(async () => {
+        if (!baseNuvem) {
+            avisarFalhaNuvem("Sem conexão com a nuvem: esta alteração ainda não foi salva no servidor. Verifique a internet e atualize a página antes de continuar.");
+            return;
+        }
+        const atual = copiarEstado();
+        const mudancas = calcularMudancas(baseNuvem, atual);
+        if (!mudancas) return;
+        try {
+            const { error, status } = await supabaseClient.rpc('aplicar_mudancas', { p: mudancas });
+            if (!error) {
+                baseNuvem = fotografarNuvem(atual);
+                recarregar = !!state.currentUser && state.currentUser.papel === "cliente"; // o número da OS é dado pelo banco
+                return;
+            }
+            console.error('Erro ao salvar na nuvem:', error);
+            if (status === 401 || status === 403 || error.code === '42501' || error.code === '22023') {
+                recarregar = true; // recusado pelo banco: volta para a versão da nuvem
+                avisarFalhaNuvem("Alteração não salva: " + error.message);
+            } else {
+                avisarFalhaNuvem("Não foi possível salvar na nuvem. A alteração será reenviada no próximo salvamento; não feche esta página.");
+            }
+        } catch (err) {
+            console.error('Falha de conexão ao salvar na nuvem:', err);
+            avisarFalhaNuvem("Sem conexão com a nuvem. A alteração será reenviada no próximo salvamento; não feche esta página.");
+        }
+    });
+    if (recarregar) {
+        await initDatabase();
+        if (state.currentUser) renderApp();
     }
 }
 
@@ -544,6 +617,19 @@ function setCurrentDateHeader() {
 // ==========================================================================
 // AUTENTICAÇÃ E SESSÃO DE USUÁRIO
 // ==========================================================================
+async function sairDaConta() {
+    await filaNuvem; // termina de salvar antes de sair
+    if (baseNuvem && calcularMudancas(baseNuvem, copiarEstado()) && !confirm("Há alterações que ainda não foram salvas na nuvem. Sair mesmo assim e perdê-las?")) return;
+    baseNuvem = null;
+    sessionStorage.removeItem("nevixa_current_user");
+    // Encerra a sessão e não deixa dados do ERP neste computador (a assinatura salva é mantida)
+    await supabaseClient.auth.signOut({ scope: 'local' }).catch(() => {});
+    Object.keys(localStorage)
+        .filter(k => k.startsWith("nevixa_") && !k.startsWith("nevixa_assinatura_") && !k.includes("theme"))
+        .forEach(k => localStorage.removeItem(k));
+    window.location.reload();
+}
+
 function checkAuth() {
     const storedUser = sessionStorage.getItem("nevixa_current_user");
     if (storedUser) {
@@ -1929,9 +2015,9 @@ function renderCotacoes() {
                     <button class="btn btn-outline btn-sm" style="color: #6366f1; border-color: #6366f1; background: transparent; padding: 4px 8px;" onclick="copiarLinkProposta('${q.id}')" title="Copiar Link Público">
                         <i class="fa-solid fa-link"></i>
                     </button>
-                    <button class="btn btn-outline btn-sm text-danger" onclick="deleteCotacao('${q.id}')" title="Excluir Cotação">
+                    ${isCliente ? '' : `<button class="btn btn-outline btn-sm text-danger" onclick="deleteCotacao('${q.id}')" title="Excluir Cotação">
                         <i class="fa-solid fa-trash-can"></i>
-                    </button>
+                    </button>`}
                 </div>
             </td>
         `;
@@ -2130,9 +2216,9 @@ function renderChamados() {
             <td>
                 <div class="d-flex gap-2">
                     ${actionBtn}
-                    <button class="btn btn-outline btn-sm text-danger" onclick="deleteChamado('${tk.id}')">
+                    ${isCliente ? '' : `<button class="btn btn-outline btn-sm text-danger" onclick="deleteChamado('${tk.id}')">
                         <i class="fa-solid fa-trash-can"></i>
-                    </button>
+                    </button>`}
                 </div>
             </td>
         `;
@@ -3977,6 +4063,10 @@ function safeAddQueryEventListener(selector, event, callback) {
 // ==========================================================================
 // MÓDULO DE ACESSOS E PERMISSÕES (ADMIN)
 // ==========================================================================
+function textoSeguro(texto) {
+    return String(texto || '').replace(/[<>"`\\]/g, '').replace(/'/g, '’').replace(/&/g, '&amp;');
+}
+
 window.carregarUsuarios = async function() {
     if (state.currentUser.papel !== 'admin') return;
     
@@ -4000,7 +4090,9 @@ window.carregarUsuarios = async function() {
             return;
         }
         
-        data.forEach(user => {
+        data.forEach(registro => {
+            // Nome e e-mail são digitados por quem se cadastra: nunca podem virar código na tela do administrador
+            const user = { ...registro, nome: textoSeguro(registro.nome), email: textoSeguro(registro.email) };
             const tr = document.createElement("tr");
             
             let statusBadge = '';
@@ -4293,9 +4385,7 @@ function setupEventListeners() {
     // Botão Sair da Conta (Logout)
     safeAddEventListener("btn-logout", "click", () => {
         uiConfirm("Deseja realmente sair do sistema?", () => {
-            sessionStorage.removeItem("nevixa_current_user");
-            document.body.className = "";
-            checkAuth();
+            sairDaConta();
         });
     });
 
@@ -5806,7 +5896,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 peca: descricoes.join(" / ") || "Diversos",
                 equipamento: equipamento,
                 cliente: cliente,
-                cnpj: (document.getElementById("orc-cnpj") ? document.getElementById("orc-cnpj").value : "").trim(),
+                cnpj: (document.getElementById("orc-cnpj") ? document.getElementById("orc-cnpj").value : "").trim(),
                 condicaoPagamento: document.getElementById("orc-condicao-pagamento") ? document.getElementById("orc-condicao-pagamento").value : "vista",
                 assinaturaResponsavel: document.getElementById("orc-assinatura-responsavel") ? document.getElementById("orc-assinatura-responsavel").value : "Maciel Monteiro do Vale",
                 endereco: document.getElementById("orc-endereco").value || "-",
@@ -5916,7 +6006,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 peca: descricoes.join(" / ") || "Diversos",
                 equipamento: equipamento,
                 cliente: cliente,
-                cnpj: (document.getElementById("orc-cnpj") ? document.getElementById("orc-cnpj").value : "").trim(),
+                cnpj: (document.getElementById("orc-cnpj") ? document.getElementById("orc-cnpj").value : "").trim(),
                 condicaoPagamento: document.getElementById("orc-condicao-pagamento") ? document.getElementById("orc-condicao-pagamento").value : "vista",
                 assinaturaResponsavel: document.getElementById("orc-assinatura-responsavel") ? document.getElementById("orc-assinatura-responsavel").value : "Maciel Monteiro do Vale",
                 endereco: endereco,
@@ -6285,15 +6375,15 @@ window.baixarPdfOrcamento = async function(id) {
         }
         if (document.getElementById('pdf-cli-email')) {
             document.getElementById('pdf-cli-email').innerText = (q.email && q.email !== "-") ? q.email : "Não informado";
-        }
-
-        // Condicao de pagamento dinamica no PDF
-        if (document.getElementById('pdf-cond-pagamento') && q.condicaoPagamento) {
-            const condTextos = {
-                'vista': '<strong>Condi\u00e7\u00f5es de Pagamento:</strong> Pagamento \u00e0 vista (100%) no ato da aprova\u00e7\u00e3o do or\u00e7amento, ou parcelado no cart\u00e3o de cr\u00e9dito (consultar condi\u00e7\u00f5es e taxas aplic\u00e1veis).',
-                'parcelado_50_50': '<strong>Condi\u00e7\u00f5es de Pagamento:</strong> 50% do valor total no ato da aprova\u00e7\u00e3o do or\u00e7amento e os 50% restantes mediante a conclus\u00e3o e entrega do servi\u00e7o.'
-            };
-            document.getElementById('pdf-cond-pagamento').innerHTML = condTextos[q.condicaoPagamento] || condTextos['vista'];
+        }
+
+        // Condicao de pagamento dinamica no PDF
+        if (document.getElementById('pdf-cond-pagamento') && q.condicaoPagamento) {
+            const condTextos = {
+                'vista': '<strong>Condi\u00e7\u00f5es de Pagamento:</strong> Pagamento \u00e0 vista (100%) no ato da aprova\u00e7\u00e3o do or\u00e7amento, ou parcelado no cart\u00e3o de cr\u00e9dito (consultar condi\u00e7\u00f5es e taxas aplic\u00e1veis).',
+                'parcelado_50_50': '<strong>Condi\u00e7\u00f5es de Pagamento:</strong> 50% do valor total no ato da aprova\u00e7\u00e3o do or\u00e7amento e os 50% restantes mediante a conclus\u00e3o e entrega do servi\u00e7o.'
+            };
+            document.getElementById('pdf-cond-pagamento').innerHTML = condTextos[q.condicaoPagamento] || condTextos['vista'];
         }
 
         // Datas
@@ -6388,7 +6478,7 @@ window.baixarPdfOrcamento = async function(id) {
                 tbody.innerHTML += `
                     <tr>
                         <td style="text-align: center; border: 1px solid #e5e7eb; padding: 8px 10px;">1</td>
-                        <td style="text-align: left; border: 1px solid #e5e7eb; padding: 8px 10px;">${q.peca && q.peca !== 'Diversos' ? q.peca : "Mão de Obra / Serviços de Engenharia Clínica"}</td>
+                        <td style="text-align: left; border: 1px solid #e5e7eb; padding: 8px 10px;">${q.peca && q.peca !== 'Diversos' ? q.peca : "Mão de Obra / Serviços de manutenção de equipamentos médicos e diagnóstico por imagem"}</td>
                         <td style="text-align: right; border: 1px solid #e5e7eb; padding: 8px 10px;">${formatCurrency(q.valorServicos)}</td>
                         <td style="text-align: right; border: 1px solid #e5e7eb; padding: 8px 10px;">${formatCurrency(q.valorServicos)}</td>
                     </tr>
@@ -6581,16 +6671,8 @@ async function initPublicView(equipId) {
         document.body.style.backgroundColor = "#f1f5f9";
         
         // Buscar equipamento no banco (dados_sistema)
-        const { data, error } = await supabaseClient
-            .from('dados_sistema')
-            .select('dados')
-            .eq('id', 1)
-            .single();
-            
-        let eq = null;
-        if (data && data.dados && data.dados.equipments) {
-            eq = data.dados.equipments.find(e => e.id == equipId);
-        }
+        // Consulta pública: devolve apenas os campos da etiqueta
+        const { data: eq, error } = await supabaseClient.rpc('equipamento_publico', { p_id: equipId });
             
         if (error || !eq) {
             document.querySelector(".public-validation-card").innerHTML = `
