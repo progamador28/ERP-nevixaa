@@ -619,7 +619,12 @@ function setCurrentDateHeader() {
 // ==========================================================================
 async function sairDaConta() {
     await filaNuvem; // termina de salvar antes de sair
-    if (baseNuvem && calcularMudancas(baseNuvem, copiarEstado()) && !confirm("Há alterações que ainda não foram salvas na nuvem. Sair mesmo assim e perdê-las?")) return;
+    // O registro do login fica pendente até a primeira gravação: salva agora em vez de avisar à toa
+    if (baseNuvem && calcularMudancas(baseNuvem, copiarEstado())) await saveStateToLocalStorage();
+    await filaNuvem;
+    // Se só sobraram registros de atividade, não há trabalho do usuário a perder
+    const pendente = baseNuvem && calcularMudancas(baseNuvem, copiarEstado());
+    if (pendente && (Object.keys(pendente.colecoes).length || Object.keys(pendente.config).length) && !confirm("Há alterações que ainda não foram salvas na nuvem. Sair mesmo assim e perdê-las?")) return;
     baseNuvem = null;
     sessionStorage.removeItem("nevixa_current_user");
     // Encerra a sessão e não deixa dados do ERP neste computador (a assinatura salva é mantida)
@@ -649,7 +654,10 @@ function checkAuth() {
 }
 
 function applyUserProfile(user) {
+    // Mantém o tema claro escolhido, que também é uma classe do body
+    const temaClaro = document.body.classList.contains("light-mode");
     document.body.className = `role-${user.papel}`;
+    document.body.classList.toggle("light-mode", temaClaro);
     document.getElementById("current-user-name").innerText = user.nome;
     document.getElementById("current-user-role").innerText = user.cargo;
     
@@ -818,9 +826,60 @@ function initMobileNavigation() {
             <i class="fa-solid fa-chart-line"></i>
             <span>BI</span>
         </a>
+        <a href="#" class="mobile-nav-link" data-tab="acessos" id="mob-menu-acessos">
+            <i class="fa-solid fa-users-gear"></i>
+            <span>Acessos</span>
+        </a>
+        <a href="#" class="mobile-nav-mais" id="mob-menu-mais">
+            <i class="fa-solid fa-ellipsis"></i>
+            <span>Mais</span>
+        </a>
     `;
     
     appContainer.appendChild(mobileNav);
+
+    // Menu "Mais": abas que não cabem na barra e o que no computador fica no rodapé lateral.
+    // Usa a mesma janela dos outros modais, assim o botão voltar do Android também fecha.
+    const mais = document.createElement("div");
+    mais.id = "modal-mais";
+    mais.className = "modal-overlay";
+    mais.innerHTML = `
+        <div class="modal-content menu-mais">
+            <div class="modal-header">
+                <h3>Mais opções</h3>
+                <button class="modal-close" type="button" aria-label="Fechar">&times;</button>
+            </div>
+            <div class="menu-mais-abas"></div>
+            <button type="button" class="menu-mais-linha" data-acao="perfil">
+                <i class="fa-solid fa-user-pen"></i>
+                <span><strong id="mais-nome"></strong><small>Meu perfil e assinatura</small></span>
+            </button>
+            <button type="button" class="menu-mais-linha" data-acao="backup">
+                <i class="fa-solid fa-database"></i><span>Backup de Dados</span>
+            </button>
+            <button type="button" class="menu-mais-linha text-danger" data-acao="sair">
+                <i class="fa-solid fa-right-from-bracket"></i><span>Sair da Conta</span>
+            </button>
+        </div>`;
+    document.body.appendChild(mais);
+    document.getElementById("mob-menu-mais").addEventListener("click", (e) => {
+        e.preventDefault();
+        if (!state.currentUser) return;
+        updateMobileMenuACL();
+        openModal("modal-mais");
+    });
+    mais.addEventListener("click", (e) => {
+        const aba = e.target.closest("[data-aba]");
+        const acao = e.target.closest("[data-acao]");
+        if (e.target !== mais && !aba && !acao && !e.target.closest(".modal-close")) return;
+        closeModal("modal-mais");
+        if (aba) switchTab(aba.dataset.aba);
+        if (!acao) return;
+        if (acao.dataset.acao === "perfil") document.getElementById("btn-meu-perfil").click();
+        if (acao.dataset.acao === "backup") document.getElementById("btn-backup").click();
+        if (acao.dataset.acao === "sair") uiConfirm("Deseja realmente sair do sistema?", () => sairDaConta());
+    });
+    updateMobileMenuACL();
     
     const mobileLinks = mobileNav.querySelectorAll(".mobile-nav-link[data-tab]");
     mobileLinks.forEach(link => {
@@ -893,29 +952,26 @@ function initTabelasCartao() {
 document.addEventListener("DOMContentLoaded", initTabelasCartao);
 
 function updateMobileMenuACL() {
-    if (!state.currentUser) return;
-    
-    const mobDashboard = document.getElementById("mob-menu-dashboard");
-    const mobFluxo = document.getElementById("mob-menu-fluxo");
-    const mobRelatorios = document.getElementById("mob-menu-relatorios");
-    
-    if (state.currentUser.papel === "tecnico") {
-        if (mobDashboard) mobDashboard.style.display = "none";
-        if (mobFluxo) mobFluxo.style.display = "none";
-        if (mobRelatorios) mobRelatorios.style.display = "none";
-    } else if (state.currentUser.papel === "cliente") {
-        if (mobDashboard) mobDashboard.style.display = "flex";
-        if (mobFluxo) mobFluxo.style.display = "none";
-        if (mobRelatorios) mobRelatorios.style.display = "none";
-        const mobOp = document.querySelector(".sidebar-nav-mobile .mobile-nav-link[data-tab='operacoes']");
-        if(mobOp) mobOp.style.display = "flex";
-    } else {
-        if (mobDashboard) mobDashboard.style.display = "flex";
-        if (mobFluxo) mobFluxo.style.display = "flex";
-        if (mobRelatorios) mobRelatorios.style.display = "flex";
-        const mobOp = document.querySelector(".sidebar-nav-mobile .mobile-nav-link[data-tab='operacoes']");
-        if(mobOp) mobOp.style.display = "flex";
-    }
+    // Com a sessão já aberta, a primeira tela é desenhada antes de o menu existir
+    if (!state.currentUser || !document.getElementById("modal-mais")) return;
+    const papel = state.currentUser.papel;
+    const NA_BARRA = 4;
+    const ocultas = { tecnico: ["dashboard", "fluxo", "relatorios"], cliente: ["fluxo", "relatorios"] }[papel] || [];
+    // Segue o menu do computador, que já respeita as permissões de cada usuário
+    const liberado = (id) => {
+        const el = document.getElementById(id);
+        return !!el && getComputedStyle(el).display !== "none";
+    };
+    const links = [...document.querySelectorAll(".sidebar-nav-mobile .mobile-nav-link")];
+    const visiveis = links.filter(l => !ocultas.includes(l.dataset.tab) && liberado("menu-item-" + l.dataset.tab));
+    const noMais = visiveis.slice(NA_BARRA);
+    links.forEach(l => { l.style.display = visiveis.indexOf(l) >= 0 && !noMais.includes(l) ? "flex" : "none"; });
+
+    document.querySelector(".menu-mais-abas").innerHTML = noMais.map(l =>
+        `<button type="button" data-aba="${l.dataset.tab}" class="${l.dataset.tab === state.activeTab ? "active" : ""}">${l.innerHTML}</button>`).join("");
+    document.getElementById("mob-menu-mais").classList.toggle("active", noMais.some(l => l.dataset.tab === state.activeTab));
+    document.getElementById("mais-nome").textContent = state.currentUser.nome || "";
+    document.querySelector('.menu-mais [data-acao="backup"]').style.display = liberado("btn-backup") ? "" : "none";
 }
 
 function switchTab(tabName) {
@@ -2941,33 +2997,32 @@ function setupSignatureCanvas() {
     document.getElementById("btn-save-signature").addEventListener("click", salvarAssinatura);
 }
 
+// O quadro encolhe em telas pequenas: converte a posição do dedo para a medida interna
+function posicaoAssinatura(p) {
+    const rect = sigCanvas.getBoundingClientRect();
+    return [(p.clientX - rect.left) * sigCanvas.width / rect.width, (p.clientY - rect.top) * sigCanvas.height / rect.height];
+}
+
 function startDrawing(e) {
     isDrawing = true;
     sigCtx.beginPath();
-    sigCtx.moveTo(e.offsetX, e.offsetY);
+    sigCtx.moveTo(...posicaoAssinatura(e));
 }
 
 function draw(e) {
     if (!isDrawing) return;
-    sigCtx.lineTo(e.offsetX, e.offsetY);
+    sigCtx.lineTo(...posicaoAssinatura(e));
     sigCtx.stroke();
 }
 
 function startDrawingTouch(e) {
-    isDrawing = true;
-    const touch = e.touches[0];
-    const rect = sigCanvas.getBoundingClientRect();
-    sigCtx.beginPath();
-    sigCtx.moveTo(touch.clientX - rect.left, touch.clientY - rect.top);
+    startDrawing(e.touches[0]);
     e.preventDefault();
 }
 
 function drawTouch(e) {
     if (!isDrawing) return;
-    const touch = e.touches[0];
-    const rect = sigCanvas.getBoundingClientRect();
-    sigCtx.lineTo(touch.clientX - rect.left, touch.clientY - rect.top);
-    sigCtx.stroke();
+    draw(e.touches[0]);
     e.preventDefault();
 }
 
@@ -5336,6 +5391,11 @@ function setupCanvasEvents(canvasId) {
     if (!ctx) return;
     
     let drawing = false;
+    // O quadro encolhe em telas pequenas: converte a posição do dedo para a medida interna
+    const posicao = (p) => {
+        const rect = canvas.getBoundingClientRect();
+        return [(p.clientX - rect.left) * canvas.width / rect.width, (p.clientY - rect.top) * canvas.height / rect.height];
+    };
     ctx.strokeStyle = "#000000"; // Preto para ficar visível no documento
     ctx.lineWidth = 3;
     ctx.lineCap = "round";
@@ -5344,15 +5404,13 @@ function setupCanvasEvents(canvasId) {
     // Mouse events
     canvas.addEventListener("mousedown", (e) => {
         drawing = true;
-        const rect = canvas.getBoundingClientRect();
         ctx.beginPath();
-        ctx.moveTo(e.clientX - rect.left, e.clientY - rect.top);
+        ctx.moveTo(...posicao(e));
     });
     
     canvas.addEventListener("mousemove", (e) => {
         if (!drawing) return;
-        const rect = canvas.getBoundingClientRect();
-        ctx.lineTo(e.clientX - rect.left, e.clientY - rect.top);
+        ctx.lineTo(...posicao(e));
         ctx.stroke();
     });
     
@@ -5364,18 +5422,16 @@ function setupCanvasEvents(canvasId) {
     canvas.addEventListener("touchstart", (e) => {
         e.preventDefault();
         drawing = true;
-        const rect = canvas.getBoundingClientRect();
         const touch = e.touches[0];
         ctx.beginPath();
-        ctx.moveTo(touch.clientX - rect.left, touch.clientY - rect.top);
+        ctx.moveTo(...posicao(touch));
     }, { passive: false });
     
     canvas.addEventListener("touchmove", (e) => {
         e.preventDefault();
         if (!drawing) return;
-        const rect = canvas.getBoundingClientRect();
         const touch = e.touches[0];
-        ctx.lineTo(touch.clientX - rect.left, touch.clientY - rect.top);
+        ctx.lineTo(...posicao(touch));
         ctx.stroke();
     }, { passive: false });
     
@@ -5425,7 +5481,7 @@ window.initPerfilSignature = function() {
 };
 
 document.addEventListener("click", (e) => {
-    if (e.target && (e.target.id === "btn-meu-perfil" || e.target.closest("#btn-meu-perfil"))) {
+    if (e.target && e.target.closest("#btn-meu-perfil") && !e.target.closest("#btn-logout")) {
         initPerfilSignature();
         openModal("modal-perfil");
     }

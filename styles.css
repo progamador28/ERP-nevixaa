@@ -1752,7 +1752,17 @@ body.light-mode {
     --color-bg-input: #f8fafc;
     --color-border: rgba(15, 23, 42, 0.08);
     --color-text-main: #0f172a;
-    --color-text-muted: #64748b;
+    --color-text-muted: #52617a;
+
+    /* Tons mais escuros, para ler sobre fundo branco */
+    --color-primary: #0e7490;
+    --color-primary-dark: #155e75;
+    --color-secondary: #6d28d9;
+    --color-secondary-dark: #5b21b6;
+    --color-success: #047857;
+    --color-danger: #dc2626;
+    --color-warning: #b45309;
+    --grad-card: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%);
     
     background-color: var(--color-bg-app);
     color: var(--color-text-main);
@@ -1779,7 +1789,7 @@ body.light-mode .metric-card {
     border: 1px solid rgba(15, 23, 42, 0.04);
 }
 
-body.light-mode .table-custom th {
+body.light-mode .table th {
     background-color: #f8fafc;
     color: #334155;
 }
@@ -2898,5 +2908,174 @@ body.light-mode .desgaste-tubo-box {
 
     .tabela-cartao td.cel-acoes .btn-icon-danger {
         background: transparent;
+    }
+}
+
+/* --------------------------------------------------------------------------
+   MENU "MAIS" (celular e tablet, onde a barra lateral não aparece)
+   -------------------------------------------------------------------------- */
+#modal-mais {
+    align-items: flex-end;
+    padding: 0;
+}
+
+.menu-mais {
+    width: 100%;
+    max-width: 620px;
+    margin: 0 auto;
+    padding-bottom: 12px;
+    border-radius: 18px 18px 0 0;
+}
+
+.menu-mais-abas {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    padding: 16px;
+}
+
+.menu-mais-abas:empty {
+    display: none;
+}
+
+.menu-mais-abas button,
+.menu-mais-linha {
+    background: none;
+    border: 1px solid var(--color-border);
+    color: var(--color-text-main);
+    font-family: inherit;
+    cursor: pointer;
+}
+
+.menu-mais-abas button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 76px;
+    border-radius: var(--radius-md);
+    font-size: 0.8rem;
+}
+
+.menu-mais-abas i {
+    font-size: 1.35rem;
+    color: var(--color-primary);
+}
+
+.menu-mais-abas button.active {
+    border-color: var(--color-primary);
+}
+
+.menu-mais-linha {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    min-height: 54px;
+    padding: 8px 22px;
+    border-width: 1px 0 0;
+    font-size: 0.95rem;
+    text-align: left;
+}
+
+.menu-mais-linha i {
+    width: 22px;
+    text-align: center;
+}
+
+.menu-mais-linha.text-danger {
+    color: var(--color-danger);
+}
+
+.menu-mais-linha small {
+    display: block;
+    color: var(--color-text-muted);
+}
+
+@media (max-width: 991px) {
+    .sidebar-nav-mobile {
+        justify-content: space-around;
+        gap: 4px;
+        padding: 10px 8px;
+    }
+
+    .sidebar-nav-mobile a {
+        flex: 1 1 0;
+        min-width: 0;
+    }
+}
+
+/* --------------------------------------------------------------------------
+   TEMA CLARO: logo oficial colorida e mês legível
+   (só na tela: na impressão vale a regra da logo que está no index.html)
+   -------------------------------------------------------------------------- */
+@media screen {
+    body.light-mode img[src="logo.svg"] {
+        content: url("logo-oficial-nevixa-v3.png");
+    }
+}
+
+body.light-mode .date-badge {
+    background-color: #ffffff;
+    border-color: rgba(15, 23, 42, 0.15);
+}
+
+body.light-mode .header-select option {
+    background-color: #ffffff;
+    color: #0f172a;
+}
+
+body.light-mode .badge-success { color: #047857; }
+body.light-mode .badge-danger { color: #b91c1c; }
+body.light-mode .badge-warning { color: #92400e; }
+body.light-mode .badge-info { color: #0e7490; }
+body.light-mode .badge-purple { color: #6d28d9; }
+body.light-mode .badge-neutral { color: #475569; }
+body.light-mode .badge-docs-valid { color: #047857; }
+body.light-mode .badge-docs-warning { color: #92400e; }
+body.light-mode .badge-docs-expired { color: #b91c1c; }
+body.light-mode .trend-neutral { background-color: rgba(15, 23, 42, 0.05); }
+
+/* Cores escritas direto na linha do usuário (Gestão de Acessos) */
+body.light-mode [style*="color: #4ade80"] { color: #15803d !important; }
+body.light-mode [style*="color: #facc15"] { color: #a16207 !important; }
+body.light-mode [style*="color: #f87171"] { color: #dc2626 !important; }
+body.light-mode [style*="color: #60a5fa"] { color: #1d4ed8 !important; }
+
+body.light-mode .table-dre tr td { border-bottom-color: rgba(15, 23, 42, 0.06); }
+body.light-mode .table-dre tr.dre-sub td:first-child::before { color: rgba(15, 23, 42, 0.25); }
+body.light-mode .table-dre tr.dre-total td {
+    background-color: #f1f5f9;
+    border-top-color: rgba(15, 23, 42, 0.12);
+    border-bottom-color: var(--color-primary);
+    color: var(--color-text-main);
+}
+body.light-mode .table-dre tr.dre-net-profit td {
+    background: #e0f2fe;
+    border-top-color: var(--color-primary);
+    border-bottom-color: var(--color-primary);
+    color: var(--color-text-main);
+}
+
+body.light-mode ::-webkit-scrollbar-thumb { background: #cbd5e1; }
+
+body.light-mode .gauge-card.highlight-profit { background: #e0f2fe; }
+body.light-mode #billing-reminders-box { background: #ffffff !important; }
+
+@media (min-width: 992px) {
+    .sidebar-nav-mobile,
+    #modal-mais { display: none; }
+}
+
+/* Caixas escuras escritas direto no HTML, só na tela (o papel tem regras próprias) */
+@media screen {
+    body.light-mode .detalhes-nota-resumo-container { background-color: #f1f5f9; }
+    body.light-mode [style*="background: rgba(0,0,0,0.2)"] { background: #f1f5f9 !important; }
+    body.light-mode input[style*="color: white"],
+    body.light-mode select[style*="color: white"] {
+        background: #ffffff !important;
+        border-color: #cbd5e1 !important;
+        color: #0f172a !important;
     }
 }
