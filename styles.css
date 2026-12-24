@@ -1545,6 +1545,7 @@ body.role-tecnico #btn-config-tributaria,
 body.role-tecnico #tax-regime-info-card,
 body.role-tecnico #btn-quick-transaction,
 body.role-tecnico #btn-add-nota,
+body.role-tecnico #btn-emitir-nota,
 body.role-tecnico .col-hide-tecnico,
 body.role-tecnico #detalhe-nota-lucro-card,
 body.role-tecnico #dash-card-lucro-container,
@@ -1590,6 +1591,7 @@ body.role-cliente #btn-config-tributaria,
 body.role-cliente #tax-regime-info-card,
 body.role-cliente #btn-quick-transaction,
 body.role-cliente #btn-add-nota,
+body.role-cliente #btn-emitir-nota,
 body.role-cliente #btn-add-equipamento,
 body.role-cliente #btn-add-calibrador,
 body.role-cliente #btn-add-cotacao,
@@ -3135,4 +3137,43 @@ body.light-mode #billing-reminders-box { background: #ffffff !important; }
 @media print {
     #faixa-sem-internet,
     #cobertura-envio { display: none !important; }
+}
+
+/* EMITIR NOTA DE SERVIÇO */
+.emi-passo { display: flex; align-items: center; gap: 10px; margin: 22px 0 14px; font-size: 1rem; }
+body.light-mode .emi-passo span { color: #fff; }
+.emi-passo:first-child { margin-top: 0; }
+.emi-passo span { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 0.8rem; background: var(--color-primary); color: #08111f; }
+#modal-emitir label { display: flex; align-items: center; gap: 6px; }
+#modal-emitir input[readonly], #modal-emitir textarea[readonly] { opacity: 0.8; }
+#modal-emitir textarea { resize: vertical; line-height: 1.5; }
+.emi-os { max-height: 230px; overflow-y: auto; border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 6px 12px; }
+.emi-os p { font-size: 0.85rem; margin: 8px 0; }
+.form-group .emi-os-item { text-transform: none; letter-spacing: 0; font-size: 0.9rem; font-weight: 500; color: var(--color-text-main); padding: 9px 0; gap: 12px; cursor: pointer; }
+.emi-os-item + .emi-os-item { border-top: 1px solid var(--color-border); }
+.emi-os-item input, .emi-marca input { width: 20px; height: 20px; flex: none; }
+.emi-os-item small { display: block; color: var(--color-text-muted); font-weight: 400; margin-top: 2px; }
+.form-group .emi-marca { text-transform: none; letter-spacing: 0; font-size: 0.9rem; height: 100%; padding-top: 20px; color: var(--color-text-main); }
+.emi-copiar { background: none; border: 0; color: var(--color-primary); cursor: pointer; padding: 4px 8px; margin: -4px 0; font-size: 0.95rem; }
+.emi-dica { font-size: 0.8rem; color: var(--color-text-muted); margin-bottom: 12px; }
+.emi-dica:empty, .emi-lida:empty { display: none; }
+.emi-pe { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 0.78rem; color: var(--color-text-muted); }
+.emi-avisos { border-left: 4px solid #f59e0b; background: rgba(245, 158, 11, 0.12); padding: 10px 14px; font-size: 0.85rem; }
+.emi-avisos p + p { margin-top: 6px; }
+.emi-detalhe { margin-bottom: 14px; }
+.emi-detalhe summary { cursor: pointer; font-size: 0.9rem; padding: 6px 0; }
+.emi-codigos { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 20px; padding: 10px 0; font-size: 0.85rem; }
+.emi-codigos span, .emi-codigos small { display: block; color: var(--color-text-muted); font-size: 0.76rem; }
+.emi-codigos h5 { grid-column: 1 / -1; margin-top: 6px; font-size: 0.9rem; }
+.emi-codigos .larga { grid-column: 1 / -1; }
+.emi-solta { border: 2px dashed var(--color-border); border-radius: var(--radius-md); padding: 20px; justify-content: center; cursor: pointer; font-size: 0.9rem; }
+.emi-solta:hover, .emi-solta.arrastando, .emi-arquivo:focus-visible + .emi-lida { border-color: var(--color-primary); }
+.emi-arquivo { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.emi-lida { margin: 12px 0; font-size: 0.9rem; }
+#modal-emitir:not(.com-xml) .so-xml, #modal-emitir.com-xml .so-preparo, #modal-emitir.com-xml .emi-copiar, #modal-emitir.com-xml #emi-refazer { display: none; }
+@media (max-width: 767px) {
+    #tab-notas .filter-bar .d-flex { flex-wrap: wrap; }
+    .emi-linha { flex-direction: column; gap: 0; }
+    .emi-codigos { grid-template-columns: 1fr; }
+    .form-group .emi-marca { padding-top: 0; }
 }

@@ -27,7 +27,7 @@
     <!-- html2pdf.js -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
     <!-- Folha de estilos customizada -->
-    <link rel="stylesheet" href="styles.css?v=2.8">
+    <link rel="stylesheet" href="styles.css?v=2.9">
     <script src="logo_b64.js"></script>
 </head>
 <body>
@@ -540,6 +540,9 @@
                         <div class="d-flex gap-2">
                             <button id="btn-config-tributaria" class="btn btn-outline" title="Configurações Tributárias e de Rateio da Nevixa">
                                 <i class="fa-solid fa-scale-balanced"></i> Config. Tributária
+                            </button>
+                            <button id="btn-emitir-nota" class="btn btn-outline">
+                                <i class="fa-solid fa-file-signature"></i> Emitir nota
                             </button>
                             <button id="btn-add-nota" class="btn btn-primary">
                                 <i class="fa-solid fa-plus"></i> Nova Nota Fiscal
@@ -1552,6 +1555,69 @@
         </div>
     </div>
 
+    <!-- MODAL: EMITIR NOTA DE SERVIÇO (emissao.js) -->
+    <div id="modal-emitir" class="modal-overlay">
+        <div class="modal-content modal-large">
+            <div class="modal-header">
+                <h3>Emitir nota de serviço</h3>
+                <button class="modal-close" data-close-modal="modal-emitir">&times;</button>
+            </div>
+            <div class="modal-body">
+                <h4 class="emi-passo"><span>1</span> O que vai na nota</h4>
+                <div class="form-group">
+                    <label for="emi-hospital">Hospital / Cliente *</label>
+                    <input type="text" id="emi-hospital" list="emi-hospitais" autocomplete="off" placeholder="Escolha na lista ou digite">
+                    <datalist id="emi-hospitais"></datalist>
+                </div>
+                <div class="form-group">
+                    <label>OS encerradas sem nota</label>
+                    <div id="emi-os" class="emi-os"></div>
+                </div>
+                <div class="form-row emi-linha">
+                    <div class="form-group col-6"><label for="emi-valor" data-copiar>Valor do serviço (R$) *</label><input type="text" inputmode="numeric" id="emi-valor" placeholder="0,00" oninput="mascaraMoeda(this)"></div>
+                    <div class="form-group col-6"><label for="emi-garantia">Garantia (meses)</label><input type="number" id="emi-garantia" min="0" max="60"></div>
+                </div>
+                <p id="emi-origem" class="emi-dica"></p>
+                <div class="form-row emi-linha">
+                    <div class="form-group col-6"><label for="emi-cnpj" data-copiar>CNPJ do cliente</label><input type="text" id="emi-cnpj" inputmode="numeric" autocomplete="off"></div>
+                    <div class="form-group col-6"><label for="emi-tomador" data-copiar>Nome no CNPJ</label><input type="text" id="emi-tomador" autocomplete="off"></div>
+                </div>
+                <div class="form-group"><label for="emi-endereco" data-copiar>Endereço</label><input type="text" id="emi-endereco" autocomplete="off" placeholder="Rua, número, bairro"></div>
+                <div class="form-row emi-linha">
+                    <div class="form-group col-6"><label for="emi-cep" data-copiar>CEP</label><input type="text" id="emi-cep" inputmode="numeric" autocomplete="off"></div>
+                    <div class="form-group col-6"><label for="emi-cidade" data-copiar>Cidade onde o serviço foi feito</label><input type="text" id="emi-cidade" autocomplete="off"></div>
+                </div>
+                <div class="form-group"><label for="emi-pagamento">Pagamento (entra no fim do texto)</label><input type="text" id="emi-pagamento" autocomplete="off"></div>
+                <div class="form-group">
+                    <label for="emi-descricao" data-copiar>Descrição do serviço</label>
+                    <textarea id="emi-descricao" rows="7"></textarea>
+                    <div class="emi-pe"><span id="emi-contador"></span><button type="button" id="emi-refazer" class="btn btn-outline btn-sm">Refazer pelas OS</button></div>
+                </div>
+                <div id="emi-avisos" class="emi-avisos" role="status"></div>
+
+                <h4 class="emi-passo so-preparo"><span>2</span> Emita no site do governo</h4>
+                <div class="so-preparo">
+                    <p class="emi-dica">Copie os campos acima e use os códigos abaixo. O ERP não envia nada ao governo.</p>
+                    <details class="emi-detalhe"><summary>Códigos e impostos do padrão Nevixa</summary><div id="emi-codigos" class="emi-codigos"></div></details>
+                    <a class="btn btn-outline" href="https://www.nfse.gov.br/EmissorNacional" target="_blank" rel="noopener"><i class="fa-solid fa-arrow-up-right-from-square"></i> Abrir Emissor Nacional</a>
+                </div>
+
+                <h4 class="emi-passo"><span class="emi-n3">3</span> Lance pelo XML</h4>
+                <label id="emi-solta" class="emi-solta" for="emi-xml"><i class="fa-solid fa-file-code"></i> <span>Solte aqui o XML da nota ou toque para escolher</span></label>
+                <input type="file" id="emi-xml" accept=".xml,text/xml,application/xml" class="emi-arquivo">
+                <p id="emi-lida" class="emi-lida"></p>
+                <div class="form-row emi-linha" id="emi-grupo-status">
+                    <div class="form-group col-6"><label for="emi-status">Situação</label><select id="emi-status"><option value="Pendente">Pendente de recebimento</option><option value="Recebido">Recebida / Paga</option></select></div>
+                    <div class="form-group col-6"><label class="emi-marca" for="emi-impostos"><input type="checkbox" id="emi-impostos" checked> Lançar os impostos no caixa</label></div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" id="emi-limpar" class="btn btn-outline">Limpar</button>
+                <button type="button" id="emi-lancar" class="btn btn-primary so-xml">Lançar nota no ERP</button>
+            </div>
+        </div>
+    </div>
+
     <!-- MODAL 2: CADASTRAR/EDITAR TRANSAÇÃO -->
     <div id="modal-transacao" class="modal-overlay">
         <div class="modal-content">
@@ -1793,6 +1859,7 @@
             <div class="modal-footer d-flex justify-content-between align-items-center">
                 <div>
                     <a id="btn-ver-pdf-nota" href="#" target="_blank" class="btn btn-secondary" style="display:none; padding:6px 12px; font-size:0.85rem;"><i class="fa-solid fa-file-pdf"></i> Visualizar Anexo</a>
+                    <a id="btn-ver-xml-nota" href="#" target="_blank" rel="noopener" class="btn btn-secondary" style="display:none; padding:6px 12px; font-size:0.85rem;"><i class="fa-solid fa-file-code"></i> XML da nota</a>
                 </div>
                 <div class="d-flex gap-2">
                     <button class="btn btn-outline" data-close-modal="modal-detalhes-nota">Fechar Detalhes</button>
@@ -3006,7 +3073,8 @@
     </script>
     <!-- Script principal de lógica do aplicativo -->
     <script src="aplicativo.js?v=1.1"></script>
-    <script src="app.js?v=3.2"></script>
+    <script src="app.js?v=3.3"></script>
+    <script src="emissao.js?v=1.0"></script>
     <!-- SweetAlert2 -->
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 </body>

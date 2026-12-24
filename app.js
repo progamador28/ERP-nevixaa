@@ -2916,6 +2916,11 @@ function updateInvoiceDetailsModal(invoiceId) {
             btnPdf.style.display = "none";
         }
     }
+    const btnXml = document.getElementById("btn-ver-xml-nota"), xmlUrl = inv.fiscal && inv.fiscal.xmlUrl;
+    if (btnXml) {
+        btnXml.style.display = xmlUrl ? "inline-block" : "none";
+        if (xmlUrl) btnXml.href = xmlUrl;
+    }
 }
 
 // Régua de cobrança preventiva simulada (Melhoria 13)
