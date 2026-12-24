@@ -5552,6 +5552,13 @@ document.addEventListener("submit", (e) => {
 });
 
 // Visualizador de Laudo RAT
+// O registro profissional é pessoal: só aparece sob o nome do próprio titular
+function registroDoTecnico(nome) {
+    const n = String(nome || "").toLowerCase();
+    const titular = /\bmaciel\b/.test(n) && /\b(monteiro|vale)\b/.test(n);
+    return titular ? "Técnico em Eletrotécnica · CFT/CRT-07 nº 04399149221" : "Técnico de Campo";
+}
+
 window.visualizarLaudoRAT = function(id) {
     const tk = state.tickets.find(t => t.id === id);
     if (!tk) return;
@@ -5571,6 +5578,7 @@ window.visualizarLaudoRAT = function(id) {
     document.getElementById("rat-view-resp-nome").innerText = tk.clienteNome || tk.responsavelNome || "Não informado";
     document.getElementById("rat-view-resp-cargo").innerText = tk.clienteCargo || tk.responsavelCargo || "Não informado";
     document.getElementById("rat-view-tecnico-assinatura-nome").innerText = tk.responsavelNome || "Não informado";
+    document.getElementById("rat-view-tecnico-registro").innerText = registroDoTecnico(tk.responsavelNome);
     
     // Assinatura do Cliente
     const sigImg = document.getElementById("rat-view-signature-img");
@@ -6595,6 +6603,15 @@ function fecharModalEtiqueta() {
     equipamentoAtualEtiqueta = null;
 }
 
+// Soma meses a uma data AAAA-MM-DD sem erro de fuso; 31/08 + 6 meses = 28/02
+function somarMeses(dataISO, meses) {
+    const [ano, mes, dia] = String(dataISO).slice(0, 10).split("-").map(Number);
+    const alvo = new Date(Date.UTC(ano, mes - 1 + Number(meses), 1));
+    const ultimoDia = new Date(Date.UTC(alvo.getUTCFullYear(), alvo.getUTCMonth() + 1, 0)).getUTCDate();
+    alvo.setUTCDate(Math.min(dia, ultimoDia));
+    return alvo.toISOString().slice(0, 10);
+}
+
 function atualizarPreviewEtiqueta() {
     if (!equipamentoAtualEtiqueta) return;
     
@@ -6619,14 +6636,9 @@ function atualizarPreviewEtiqueta() {
         document.getElementById("et-execucao").innerText = formatDate(dataExecucao);
         
         if (tipo === "preventiva" || tipo === "calibracao" || tipo === "seguranca") {
-            let mesesCiclo = eq.periodicidade || 3;
-            if (tipo === "preventiva") mesesCiclo = 3;
-            else if (tipo === "calibracao") mesesCiclo = 12;
-            else if (tipo === "seguranca") mesesCiclo = 12;
-            
-            const proxima = new Date(dataExecucao);
-            proxima.setMonth(proxima.getMonth() + mesesCiclo);
-            document.getElementById("et-proxima").innerText = formatDate(proxima.toISOString().split("T")[0]);
+            // Preventiva segue a periodicidade do equipamento, igual à página do QR Code
+            const mesesCiclo = tipo === "preventiva" ? (eq.periodicidade || 3) : 12;
+            document.getElementById("et-proxima").innerText = formatDate(somarMeses(dataExecucao, mesesCiclo));
         } else {
             // Corretiva não tem próxima
             document.getElementById("et-proxima").innerText = "-";
@@ -6723,10 +6735,7 @@ async function initPublicView(equipId) {
         if (dataExecucao) {
             document.getElementById("pub-eq-ultima").innerText = formatDate(dataExecucao);
             
-            const mesesCiclo = eq.periodicidade || 3;
-            const proxima = new Date(dataExecucao);
-            proxima.setMonth(proxima.getMonth() + mesesCiclo);
-            document.getElementById("pub-eq-proxima").innerText = formatDate(proxima.toISOString().split("T")[0]);
+            document.getElementById("pub-eq-proxima").innerText = formatDate(somarMeses(dataExecucao, eq.periodicidade || 3));
         } else {
             document.getElementById("pub-eq-ultima").innerText = "-";
             document.getElementById("pub-eq-proxima").innerText = "-";
