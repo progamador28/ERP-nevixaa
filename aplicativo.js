@@ -202,27 +202,45 @@ async function listaDeTecnicos() {
 // ---------- aviso de chamado novo: o Android consulta o banco com um código só deste aparelho
 const chamadosAbertos = () => state.tickets.filter(t => !["Encerrado", "Concluído", "Cancelado"].includes(t.status))
     .flatMap(t => t.responsavelNome === state.currentUser.nome ? [String(t.id), t.id + ":seu"] : [String(t.id)]);
-let avisosLigados = false;
+let avisosLigados = false, tokenEnviado = "";
+// Aviso em segundos: guarda no banco o endereço deste celular no Firebase, que o Android entrega alguns instantes depois
+async function registrarPush() {
+    const token = avisosLigados && !semInternet && NevixaApp.avisosToken ? NevixaApp.avisosToken() : "";
+    if (!token || token === tokenEnviado) return;
+    const { error } = await supabaseClient.rpc("registrar_push", { p_codigo: NevixaApp.avisosCodigo(), p_token: token });
+    if (error) console.warn("Aviso em segundos não ligado:", error.message); else tokenEnviado = token;
+}
 async function cuidarDosAvisos() {
     if (!NO_APP || semInternet || !state.currentUser || state.currentUser.papel === "cliente" || !window.NevixaApp || !NevixaApp.avisosLigar) return;
     const vistos = JSON.stringify(chamadosAbertos());
-    if (avisosLigados) { NevixaApp.avisosVistos(vistos); return; }
+    if (avisosLigados) { NevixaApp.avisosVistos(vistos); return registrarPush(); }
     const { error } = await supabaseClient.rpc("registrar_aparelho", { p_codigo: NevixaApp.avisosCodigo() });
     if (error) { console.warn("Avisos de chamado não ligados:", error.message); return; }
     avisosLigados = true;
     NevixaApp.avisosLigar(SUPABASE_URL, SUPABASE_ANON_KEY, vistos);
+    [3000, 15000, 60000].forEach(ms => setTimeout(() => registrarPush().catch(() => {}), ms));
 }
 async function desligarAvisos() {
     if (!NO_APP || !window.NevixaApp || !NevixaApp.avisosLigar) return;
     const codigo = NevixaApp.avisosCodigo();
     NevixaApp.avisosDesligar();
     avisosLigados = false;
+    tokenEnviado = "";
     if (!semInternet) await comPrazo(supabaseClient.rpc("remover_aparelho", { p_codigo: codigo }), 8000).catch(() => {});
 }
 
 // O toque no aviso abre a lista de chamados, depois do login se for preciso
 let irParaChamados = false;
-window.abrirChamadosDoAviso = function () { irParaChamados = true; seguirAviso(); };
+window.abrirChamadosDoAviso = async function () {
+    irParaChamados = true;
+    // Com o aplicativo já aberto, os dados na tela são de antes do aviso
+    if (state.currentUser && !semInternet && !document.querySelector(".modal-overlay.active")) {
+        await initDatabase();
+        if (!usuarioDaSessao()) { checkAuth(); return; }
+        renderApp();
+    }
+    seguirAviso();
+};
 function seguirAviso() {
     if (!irParaChamados || !state.currentUser) return;
     irParaChamados = false;

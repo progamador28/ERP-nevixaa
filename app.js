@@ -587,6 +587,7 @@ async function saveStateToLocalStorage() {
         if (!mudancas) return;
         if (NO_APP) {
             // Guarda antes de enviar: se o aplicativo fechar ou o sinal cair no meio, nada se perde
+            if (avisosLigados) NevixaApp.avisosVistos(JSON.stringify(chamadosAbertos())); // quem criou o chamado não precisa do próprio aviso
             try { await mudarPacote({ atual }); }
             catch (e) { avisarFalhaNuvem("Não foi possível guardar neste celular. Verifique o espaço livre e não feche o aplicativo."); }
             if (semInternet) { pendentesNoCelular = contarMudancas(mudancas); mostrarConexao(); return; }
