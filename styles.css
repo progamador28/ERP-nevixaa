@@ -1708,12 +1708,6 @@ body.role-cliente #table-notas-body tr td:last-child button:not(:first-child) {
         grid-template-columns: 1fr !important;
     }
     
-    .help-widget {
-        bottom: 85px !important;
-        right: 15px !important;
-        transform: scale(0.9) !important;
-    }
-    
     .main-header {
         flex-direction: column;
         align-items: flex-start;
@@ -2704,5 +2698,205 @@ body.light-mode .desgaste-tubo-box {
     
     @page {
         margin: 0;
+    }
+}
+
+/* --------------------------------------------------------------------------
+   CELULAR: topo fino, ações em uma linha e tabelas em cartões
+   ("screen" para não mexer na impressão do RAT, etiqueta e certificado)
+   -------------------------------------------------------------------------- */
+@media screen and (max-width: 767px) {
+    .sidebar {
+        padding: 8px 16px;
+    }
+
+    .sidebar-brand {
+        margin-bottom: 0 !important;
+    }
+
+    .sidebar-brand img {
+        height: 36px !important;
+    }
+
+    .main-content {
+        padding: 16px;
+    }
+
+    /* DRE e curva ABC cabem na largura da tela */
+    .chart-card,
+    .dashboard-charts-grid > * {
+        min-width: 0;
+    }
+
+    .chart-card.d-flex {
+        flex-direction: column;
+    }
+
+    .chart-card.d-flex > .chart-header {
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+
+    .table-dre td {
+        padding: 10px 8px !important;
+    }
+
+    .table-dre td:last-child {
+        white-space: nowrap;
+    }
+
+    .main-header {
+        gap: 12px;
+    }
+
+    .header-title h2 {
+        font-size: 1.35rem;
+    }
+
+    .header-title p {
+        font-size: 0.8rem;
+    }
+
+    /* Só os ícones, na mesma linha do mês */
+    .header-actions {
+        width: 100%;
+        display: flex;
+        flex-wrap: nowrap;
+        gap: 8px;
+    }
+
+    .header-actions > .btn {
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        gap: 0;
+        flex: 0 0 44px;
+        justify-content: center;
+        font-size: 0;
+    }
+
+    .header-actions > .btn i {
+        font-size: 1rem;
+        margin: 0;
+    }
+
+    .header-actions > .date-badge {
+        flex: 1;
+        min-width: 0;
+        height: 44px;
+        justify-content: center;
+    }
+
+    /* Ajuda no topo, onde não cobre nenhum botão */
+    .help-widget {
+        top: 8px;
+        right: 16px;
+        bottom: auto;
+        width: 36px;
+        height: 36px;
+        font-size: 1rem;
+        box-shadow: none;
+    }
+
+    .tabela-cartao {
+        display: block;
+        min-width: 0 !important;
+    }
+
+    .tabela-cartao thead {
+        display: none;
+    }
+
+    .tabela-cartao tbody {
+        display: grid;
+        gap: 12px;
+        padding: 12px;
+    }
+
+    .tabela-cartao tbody tr {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px 14px;
+        padding: 14px;
+        background: rgba(148, 163, 184, 0.06);
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-md);
+    }
+
+    .tabela-cartao tbody td {
+        display: block;
+        padding: 0;
+        border: none !important;
+        text-align: left !important;
+        font-size: 0.875rem;
+        overflow-wrap: anywhere;
+    }
+
+    .tabela-cartao td[data-rotulo]::before {
+        content: attr(data-rotulo);
+        display: block;
+        margin-bottom: 3px;
+        font-size: 0.65rem;
+        font-weight: 600;
+        letter-spacing: 0.4px;
+        text-transform: uppercase;
+        color: var(--color-text-muted);
+    }
+
+    .tabela-cartao td.cel-titulo,
+    .tabela-cartao td.cel-larga,
+    .tabela-cartao td.cel-acoes,
+    .tabela-cartao .linha-aviso td {
+        grid-column: 1 / -1;
+    }
+
+    .tabela-cartao td.cel-titulo {
+        font-size: 0.95rem;
+        font-weight: 600;
+    }
+
+    .tabela-cartao .linha-aviso td {
+        text-align: center !important;
+    }
+
+    .tabela-cartao td.cel-acoes {
+        order: 99;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding-top: 10px;
+        border-top: 1px solid var(--color-border) !important;
+    }
+
+    .tabela-cartao td.cel-acoes:not(:has(*)) {
+        display: none;
+    }
+
+    /* Lançamento de horas dentro da nota */
+    #modal-detalhes-nota .modal-body .d-flex {
+        flex-wrap: wrap;
+    }
+
+    .tabela-cartao td.cel-acoes > div {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        flex: 1;
+    }
+
+    /* Tamanho bom para o dedo */
+    .tabela-cartao td.cel-acoes .btn {
+        flex: 1 1 auto;
+        min-width: 44px;
+        min-height: 42px;
+        white-space: nowrap;
+        overflow-wrap: normal;
+        margin: 0 !important;
+        justify-content: center;
+        border-color: var(--color-border) !important;
+    }
+
+    .tabela-cartao td.cel-acoes .btn-icon-danger {
+        background: transparent;
     }
 }

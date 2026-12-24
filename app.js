@@ -831,6 +831,67 @@ function initMobileNavigation() {
     });
 }
 
+// ==========================================================================
+// TABELAS EM CARTÕES NO CELULAR
+// Cada célula recebe o nome da coluna; o visual fica no styles.css (até 767px).
+// ordem: colunas na sequência do cartão, a primeira é o título. larga: ocupa a linha toda.
+// ==========================================================================
+const TABELAS_CARTAO = {
+    "#dash-alerts-table-body": { ordem: [1, 0, 2, 3, 4, 5] },
+    "#table-notas-body": { ordem: [1, 0, 7, 2, 5, 3, 4, 6] },
+    "#table-transacoes-body": { ordem: [1, 3, 6, 0, 2, 4, 5] },
+    "#table-equipamentos-body": { ordem: [1, 2, 0, 3, 4, 5], larga: [2] },
+    "#table-calibradores-body": { ordem: [0, 1, 5, 2, 3, 4] },
+    "#table-cotacoes-body": { ordem: [0, 4, 5, 1, 2, 3] },
+    "#table-chamados-body": { ordem: [1, 0, 6, 2, 3, 4, 5], larga: [2] },
+    "#tbody-orcamentos-list": { ordem: [1, 2, 3, 4, 0], larga: [2] },
+    "#table-orc-items tbody": { ordem: [0, 1, 2, 3, 4] },
+    "#table-docs-body": { ordem: [0, 1, 2, 3] },
+    "#table-users tbody": { ordem: [0, 1, 2] },
+    "#table-audit-body": { ordem: [2, 0, 1, 3] },
+    "#table-auditoria-body": { ordem: [3, 0, 1, 2] },
+    "#table-timesheet-body": { ordem: [0, 1, 2, 3] },
+    "#table-detalhes-custos-body": { ordem: [1, 2, 5, 0, 3, 4] },
+    "#table-prontuario-historico-body": { ordem: [2, 0, 1, 3, 4, 5, 6] }
+};
+
+function rotularCartoes(tbody, config) {
+    const colunas = [...tbody.closest("table").querySelectorAll("thead th")];
+    [...tbody.rows].forEach(linha => {
+        const celulas = [...linha.cells];
+        // Aviso do tipo "Nenhum registro encontrado"
+        if (celulas.length === 1) return linha.classList.add("linha-aviso");
+        // Há perfis em que a coluna some do cabeçalho e da linha
+        const titulos = colunas.length > celulas.length
+            ? colunas.filter(c => getComputedStyle(c).display !== "none")
+            : colunas;
+        celulas.forEach((celula, i) => {
+            const rotulo = titulos[i] ? titulos[i].textContent.trim() : "";
+            const posicao = config.ordem.indexOf(i);
+            if (!rotulo || /^a[çc]/i.test(rotulo) && i === celulas.length - 1) {
+                celula.classList.add("cel-acoes");
+                return;
+            }
+            celula.dataset.rotulo = rotulo;
+            celula.style.order = posicao < 0 ? config.ordem.length : posicao;
+            celula.classList.toggle("cel-titulo", posicao === 0);
+            celula.classList.toggle("cel-larga", (config.larga || []).includes(i));
+        });
+    });
+}
+
+function initTabelasCartao() {
+    Object.entries(TABELAS_CARTAO).forEach(([seletor, config]) => {
+        const tbody = document.querySelector(seletor);
+        if (!tbody) return;
+        tbody.closest("table").classList.add("tabela-cartao");
+        rotularCartoes(tbody, config);
+        new MutationObserver(() => rotularCartoes(tbody, config)).observe(tbody, { childList: true });
+    });
+}
+
+document.addEventListener("DOMContentLoaded", initTabelasCartao);
+
 function updateMobileMenuACL() {
     if (!state.currentUser) return;
     
@@ -6244,9 +6305,9 @@ function checkDocsExpiration() {
     state.documents.forEach(doc => {
         let status = getDocStatus(doc.validade);
         if (status.statusClass === "badge-docs-expired") {
-            alertas.push(`<div class="alert" style="background-color: #fee2e2; color: #991b1b; padding: 10px; border-radius: 4px; border-left: 4px solid #ef4444; margin-bottom: 10px;"><i class="fa-solid fa-circle-exclamation"></i> O documento <strong>${doc.nome}</strong> venceu no dia ${formatDate(doc.validade)}. É necessário atualizá-lo!</div>`);
+            alertas.push(`<div class="alert" style="background-color: #fee2e2; color: #991b1b; padding: 10px; border-radius: 4px; border-left: 4px solid #ef4444; margin-bottom: 10px;"><i class="fa-solid fa-circle-exclamation"></i> <span>O documento <strong>${doc.nome}</strong> venceu no dia ${formatDate(doc.validade)}. É necessário atualizá-lo!</span></div>`);
         } else if (status.statusClass === "badge-docs-warning") {
-            alertas.push(`<div class="alert" style="background-color: #fef3c7; color: #92400e; padding: 10px; border-radius: 4px; border-left: 4px solid #f59e0b; margin-bottom: 10px;"><i class="fa-solid fa-triangle-exclamation"></i> O documento <strong>${doc.nome}</strong> ${status.statusText.toLowerCase()} (${formatDate(doc.validade)}).</div>`);
+            alertas.push(`<div class="alert" style="background-color: #fef3c7; color: #92400e; padding: 10px; border-radius: 4px; border-left: 4px solid #f59e0b; margin-bottom: 10px;"><i class="fa-solid fa-triangle-exclamation"></i> <span>O documento <strong>${doc.nome}</strong> ${status.statusText.toLowerCase()} (${formatDate(doc.validade)}).</span></div>`);
         }
     });
     
