@@ -1038,6 +1038,15 @@ function switchTab(tabName) {
     } else if (tabName === "operacoes") {
         sectionTitle.innerText = "Operações Técnicas de Campo";
         sectionSubtitle.innerText = "Prontuários de equipamentos, calibradores, cotações e controle de chamados SLA";
+    } else if (tabName === "orcamentos") {
+        sectionTitle.innerText = "Orçamentos";
+        sectionSubtitle.innerText = "Propostas enviadas aos clientes e situação de cada uma";
+    } else if (tabName === "precificacao") {
+        sectionTitle.innerText = "Calculadora de Preços";
+        sectionSubtitle.innerText = "Custos, impostos e margem para formar o preço do serviço";
+    } else if (tabName === "docs") {
+        sectionTitle.innerText = "Documentos";
+        sectionSubtitle.innerText = "Documentos e certidões, com validade e quem pode ver";
     } else if (tabName === "relatorios") {
         sectionTitle.innerText = "BI & Relatórios Contábeis";
         sectionSubtitle.innerText = "Demonstrativos de Resultados (DRE), Ponto de Equilíbrio, Margem Real e Prospecção";
@@ -4135,8 +4144,10 @@ function openModal(modalId) {
     const modal = document.getElementById(modalId);
     if (modal) {
         modal.classList.add("active");
+        // No celular, focar o primeiro campo faria o teclado subir sozinho e cobrir a janela
+        const toque = window.matchMedia("(hover: none) and (pointer: coarse)").matches;
         const firstInput = modal.querySelector("input:not([type=hidden]), select, textarea");
-        if (firstInput) setTimeout(() => firstInput.focus(), 100);
+        if (firstInput && !toque) setTimeout(() => firstInput.focus(), 100);
     }
 }
 
