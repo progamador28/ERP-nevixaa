@@ -757,6 +757,10 @@ function applyUserProfile(user) {
         if (!userPerms.includes('acessos')) userPerms.push('acessos');
     }
 
+    // O banco não entrega valores ao técnico sem estas abas: esconde as colunas em vez de mostrar R$ 0,00
+    document.body.classList.toggle("sem-valores", user.papel === "tecnico" && !userPerms.includes("notas"));
+    document.body.classList.toggle("sem-orcamentos", user.papel === "tecnico" && !userPerms.includes("orcamentos"));
+
     const menus = {
         'dashboard': document.getElementById('menu-item-dashboard'),
         'notas': document.getElementById('menu-item-notas'),
@@ -790,7 +794,7 @@ function applyUserProfile(user) {
             if (dashGeral) dashGeral.classList.add("d-none");
         } else {
             dashCliente.classList.add("d-none");
-            dashCorp.classList.remove("d-none");
+            dashCorp.classList.toggle("d-none", user.papel === "tecnico"); // painel financeiro
             if (dashGeral) dashGeral.classList.remove("d-none");
         }
     }
@@ -1086,7 +1090,7 @@ function switchTab(tabName) {
             sectionSubtitle.innerText = "Acompanhe o status dos seus equipamentos e notas fiscais";
         } else {
             sectionTitle.innerText = "Dashboard Geral";
-            sectionSubtitle.innerText = "Visão consolidada da saúde financeira da empresa";
+            sectionSubtitle.innerText = state.currentUser.papel === "tecnico" ? "Chamados, prazos e equipamentos" : "Visão consolidada da saúde financeira da empresa";
         }
     } else if (tabName === "notas") {
         sectionTitle.innerText = "Central de Notas Fiscais";
@@ -1298,6 +1302,7 @@ function renderDashboard() {
         avisoAtraso.innerText = countAtrasadas ? "Requer atenção imediata" : "Nenhum atraso";
         elEq.innerText = state.equipments.length;
     }
+    if (state.currentUser && state.currentUser.papel === "tecnico") return; // daqui em diante é financeiro
 
     const currentMonthInvoices = state.invoices.filter(inv => {
         if (inv.status === "Cancelado") return false;
@@ -1847,7 +1852,7 @@ function renderEquipamentos() {
             <td>${eq.cliente}</td>
             <td><span class="badge ${statusClass}">${eq.status}</span></td>
             <td>${dataPreventivaHTML}</td>
-            <td class="font-numeric val-despesa">${formatCurrency(totalCustos)}</td>
+            <td class="font-numeric val-despesa so-valores">${formatCurrency(totalCustos)}</td>
             <td>
                 <div class="d-flex gap-2">
                     <button class="btn btn-outline btn-sm" onclick="abrirProntuarioEquipamento('${eq.id}')" title="Ver Prontuário Completo">
@@ -1937,10 +1942,10 @@ window.abrirProntuarioEquipamento = function(eqId) {
                 <td><strong>${inv.numeroNota}</strong></td>
                 <td class="text-muted" style="font-size:0.75rem">${formatDate(inv.dataEmissao)}</td>
                 <td style="font-size:0.775rem">${inv.descricao || "Manutenção preventiva padrão."}</td>
-                <td class="font-numeric val-receita">${formatCurrency(inv.valorTotal)}</td>
-                <td class="font-numeric val-despesa">${formatCurrency(despesasPecasViagem)}</td>
-                <td class="font-numeric val-despesa">${formatCurrency(despesasMaoObra)}</td>
-                <td class="font-numeric val-despesa font-weight-bold">${formatCurrency(custoTotalOS)}</td>
+                <td class="font-numeric val-receita so-valores">${formatCurrency(inv.valorTotal)}</td>
+                <td class="font-numeric val-despesa so-valores">${formatCurrency(despesasPecasViagem)}</td>
+                <td class="font-numeric val-despesa so-valores">${formatCurrency(despesasMaoObra)}</td>
+                <td class="font-numeric val-despesa font-weight-bold so-valores">${formatCurrency(custoTotalOS)}</td>
             `;
             tbody.appendChild(row);
         });
@@ -2199,15 +2204,15 @@ function renderCotacoes() {
             <td>${q.equipamento}</td>
             <td>${q.solicitante}</td>
             <td class="text-muted">${q.fornecedor}</td>
-            <td class="font-numeric">${formatCurrency(q.valor)}</td>
+            <td class="font-numeric so-orcamentos">${formatCurrency(q.valor || 0)}</td>
             <td><span class="badge ${statusClass}">${q.status}</span></td>
             <td>
                 <div class="d-flex gap-2">
                     ${actionBtn}
-                    <button class="btn btn-outline btn-sm" style="color: #ef4444; border-color: #ef4444; background: transparent; padding: 4px 8px;" onclick="baixarPdfOrcamento('${q.id}')" title="Baixar em PDF">
+                    <button class="btn btn-outline btn-sm so-orcamentos" style="color: #ef4444; border-color: #ef4444; background: transparent; padding: 4px 8px;" onclick="baixarPdfOrcamento('${q.id}')" title="Baixar em PDF">
                         <i class="fa-solid fa-file-pdf"></i>
                     </button>
-                    <button class="btn btn-outline btn-sm" style="color: #6366f1; border-color: #6366f1; background: transparent; padding: 4px 8px;" onclick="copiarLinkProposta('${q.id}')" title="Copiar Link Público">
+                    <button class="btn btn-outline btn-sm so-orcamentos" style="color: #6366f1; border-color: #6366f1; background: transparent; padding: 4px 8px;" onclick="copiarLinkProposta('${q.id}')" title="Copiar Link Público">
                         <i class="fa-solid fa-link"></i>
                     </button>
                     ${isCliente ? '' : `<button class="btn btn-outline btn-sm text-danger" onclick="deleteCotacao('${q.id}')" title="Excluir Cotação">
@@ -2276,7 +2281,7 @@ window.verDetalhesCotacao = function(id) {
     document.getElementById("det-cot-equipamento").innerText = q.equipamento;
     document.getElementById("det-cot-solicitante").innerText = q.solicitante;
     document.getElementById("det-cot-fornecedor").innerText = q.fornecedor;
-    document.getElementById("det-cot-valor").innerText = formatCurrency(q.valor);
+    document.getElementById("det-cot-valor").innerText = formatCurrency(q.valor || 0);
     
     const imgContainer = document.getElementById("det-cot-imagem-container");
     const imgEl = document.getElementById("det-cot-imagem");

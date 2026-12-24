@@ -1578,6 +1578,12 @@ body.role-financeiro .col-hide-financeiro {
     display: none !important;
 }
 
+/* Valores que o banco não entrega ao técnico */
+body.sem-valores .so-valores,
+body.sem-orcamentos .so-orcamentos {
+    display: none !important;
+}
+
 /* 3. Restrições do Perfil CLIENTE (role-cliente) */
 body.role-cliente #btn-backup,
 body.role-cliente #btn-config-tributaria,

@@ -27,7 +27,7 @@
     <!-- html2pdf.js -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
     <!-- Folha de estilos customizada -->
-    <link rel="stylesheet" href="styles.css?v=2.7">
+    <link rel="stylesheet" href="styles.css?v=2.8">
     <script src="logo_b64.js"></script>
 </head>
 <body>
@@ -691,7 +691,7 @@
                                                 <th>Cliente / Hospital</th>
                                                 <th>Status Técnico</th>
                                                 <th>Última Preventiva</th>
-                                                <th>Custos Acumulados</th>
+                                                <th class="so-valores">Custos Acumulados</th>
                                                 <th>Ações</th>
                                             </tr>
                                         </thead>
@@ -754,7 +754,7 @@
                                                 <th>Equipamento</th>
                                                 <th>Solicitante</th>
                                                 <th>Fornecedor</th>
-                                                <th>Valor Cotado</th>
+                                                <th class="so-orcamentos">Valor Cotado</th>
                                                 <th>Status Cotação</th>
                                                 <th>Ação</th>
                                             </tr>
@@ -2112,7 +2112,7 @@
                     <div class="detalhes-meta">
                         <p><strong>Cliente / Hospital:</strong> <span id="prontuario-equipamento-cliente">Carregando...</span></p>
                         <p><strong>Última Preventiva:</strong> <span id="prontuario-equipamento-preventiva">Carregando...</span></p>
-                        <p><strong>Custo Total Acumulado:</strong> <span id="prontuario-equipamento-custo-total" class="font-weight-bold val-despesa">R$ 0,00</span></p>
+                        <p class="so-valores"><strong>Custo Total Acumulado:</strong> <span id="prontuario-equipamento-custo-total" class="font-weight-bold val-despesa">R$ 0,00</span></p>
                     </div>
                 </div>
                 
@@ -2136,10 +2136,10 @@
                                 <th>OS / Nota</th>
                                 <th>Data</th>
                                 <th>Descrição do Atendimento</th>
-                                <th>Valor do Serviço</th>
-                                <th>Peças / Deslocamento</th>
-                                <th>Mão de Obra (TS)</th>
-                                <th>Custo Total OS</th>
+                                <th class="so-valores">Valor do Serviço</th>
+                                <th class="so-valores">Peças / Deslocamento</th>
+                                <th class="so-valores">Mão de Obra (TS)</th>
+                                <th class="so-valores">Custo Total OS</th>
                             </tr>
                         </thead>
                         <tbody id="table-prontuario-historico-body">
@@ -2463,7 +2463,7 @@
                         <small class="text-muted d-block">Fornecedor Cotado</small>
                         <span id="det-cot-fornecedor"></span>
                     </div>
-                    <div class="col-md-6 mb-2">
+                    <div class="col-md-6 mb-2 so-orcamentos">
                         <small class="text-muted d-block">Valor Cotado</small>
                         <strong style="color: #4ade80;" id="det-cot-valor"></strong>
                     </div>
@@ -2523,6 +2523,7 @@
                 <input type="hidden" id="perm-user-email">
                 <div class="modal-body">
                     <p class="mb-3 text-muted">Selecione quais abas estarão disponíveis para <strong id="perm-user-nome" style="color: var(--color-primary);"></strong>.</p>
+                    <p class="mb-3 text-muted" style="font-size: 0.8rem;">Técnico só recebe valores se você marcar <strong>Notas Fiscais</strong> ou <strong>Orçamentos</strong>. Fluxo de Caixa e BI não aparecem para técnico.</p>
                     
                     <div style="display: flex; flex-direction: column; gap: 12px; background: rgba(15, 23, 42, 0.4); padding: 15px; border-radius: 8px; border: 1px solid var(--color-border);">
                         <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; margin: 0;">
@@ -3005,7 +3006,7 @@
     </script>
     <!-- Script principal de lógica do aplicativo -->
     <script src="aplicativo.js?v=1.1"></script>
-    <script src="app.js?v=3.1"></script>
+    <script src="app.js?v=3.2"></script>
     <!-- SweetAlert2 -->
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 </body>
