@@ -6051,10 +6051,53 @@ document.addEventListener("DOMContentLoaded", () => {
 // MÓDULO DE DOCUMENTAÇÃO E CERTIDÕES
 // ==========================================================================
 
-function openDocModal() {
+// Quem vê o documento (campo visivelPara): ausente ou "todos" = todos os clientes;
+// lista de usuários = só os marcados; lista vazia = só a equipe. O banco aplica a regra.
+let clientesDoc = null; // null = lista não carregada
+
+function openDocModal(id) {
+    const doc = id ? state.documents.find(d => d.id === id) : null;
     document.getElementById("form-doc").reset();
-    document.getElementById("doc-id").value = "";
+    document.getElementById("doc-id").value = doc ? doc.id : "";
+    document.getElementById("doc-nome").value = doc ? doc.nome : "";
+    document.getElementById("doc-validade").value = doc ? doc.validade : "";
+    document.getElementById("doc-modal-titulo").innerText = doc ? "Editar Documento" : "Adicionar Documento";
+    document.getElementById("doc-arquivo-atual").classList.toggle("d-none", !doc);
+    
+    const marcados = doc && Array.isArray(doc.visivelPara) ? doc.visivelPara : [];
+    document.getElementById("doc-visivel").value = !doc ? "equipe" : !Array.isArray(doc.visivelPara) ? "todos" : (marcados.length ? "escolhidos" : "equipe");
+    alternarClientesDoc();
     document.getElementById("modal-docs").classList.add("active");
+    carregarClientesDoc(marcados);
+}
+
+function alternarClientesDoc() {
+    document.getElementById("doc-clientes").classList.toggle("d-none", document.getElementById("doc-visivel").value !== "escolhidos");
+}
+
+async function carregarClientesDoc(marcados) {
+    const caixa = document.getElementById("doc-clientes");
+    const docId = document.getElementById("doc-id").value;
+    clientesDoc = null;
+    caixa.innerHTML = `<small class="text-muted">Carregando clientes...</small>`;
+    const { data, error } = await supabaseClient.from('perfis').select('id, nome, email, status').eq('papel', 'cliente');
+    if (document.getElementById("doc-id").value !== docId) return; // outro documento foi aberto enquanto carregava
+    if (error) {
+        caixa.innerHTML = `<small class="text-danger">Não foi possível carregar os clientes. Verifique a internet e abra de novo.</small>`;
+        return;
+    }
+    clientesDoc = (data || []).sort((a, b) => String(a.nome).localeCompare(String(b.nome), "pt-BR"));
+    caixa.innerHTML = clientesDoc.length ? clientesDoc.map(c => `
+        <label style="display:flex; align-items:center; gap:8px; margin-bottom:8px; cursor:pointer; text-transform:none; font-size:0.9rem;">
+            <input type="checkbox" class="doc-cliente" value="${textoSeguro(c.id)}" ${marcados.includes(c.id) ? "checked" : ""}>
+            <span>${textoSeguro(c.nome)} <small class="text-muted">${textoSeguro(c.email)}${c.status === "ativo" ? "" : " · " + textoSeguro(c.status)}</small></span>
+        </label>`).join("") : `<small class="text-muted">Nenhum cliente cadastrado na Gestão de Acessos.</small>`;
+}
+
+function descreverQuemVe(doc) {
+    if (!Array.isArray(doc.visivelPara)) return "Todos os clientes";
+    const n = doc.visivelPara.length;
+    return n === 0 ? "Só a equipe" : n === 1 ? "1 cliente" : `${n} clientes`;
 }
 
 function closeDocModal() {
@@ -6071,8 +6114,13 @@ async function saveDocument(e) {
     let docObj = id ? state.documents.find(d => d.id === id) : { id: "doc_" + Date.now(), dataInclusao: new Date().toISOString() };
     if(!docObj) return;
     
-    docObj.nome = nome;
-    docObj.validade = validade;
+    const quemVe = document.getElementById("doc-visivel").value;
+    let visivelPara = quemVe === "todos" ? "todos" : [];
+    if (quemVe === "escolhidos") {
+        if (!clientesDoc) { alert("A lista de clientes não foi carregada. Verifique a internet e abra o documento de novo."); return; }
+        visivelPara = [...document.querySelectorAll("#doc-clientes .doc-cliente:checked")].map(c => c.value);
+        if (visivelPara.length === 0) { alert("Marque pelo menos um cliente ou escolha \"Só a equipe Nevixa\"."); return; }
+    }
     
     const btnSubmit = e.target.querySelector("button[type='submit']");
     const originalText = btnSubmit.innerHTML;
@@ -6106,6 +6154,9 @@ async function saveDocument(e) {
             return;
         }
         
+        docObj.nome = nome;
+        docObj.validade = validade;
+        docObj.visivelPara = visivelPara;
         if (!id) state.documents.push(docObj);
         await saveStateToLocalStorage();
         renderDocs();
@@ -6132,9 +6183,12 @@ function renderDocs() {
     const tbody = document.getElementById("table-docs-body");
     if(!tbody) return;
     tbody.innerHTML = "";
+    const isCliente = state.currentUser && state.currentUser.papel === "cliente";
+    document.getElementById("btn-novo-documento").classList.toggle("d-none", !!isCliente);
+    document.getElementById("th-docs-quem-ve").classList.toggle("d-none", !!isCliente);
     
     if(!state.documents || state.documents.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="4" class="text-center text-muted">Nenhum documento cadastrado.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="5" class="text-center text-muted">Nenhum documento cadastrado.</td></tr>`;
         return;
     }
     
@@ -6146,12 +6200,14 @@ function renderDocs() {
         
         let tr = document.createElement("tr");
         tr.innerHTML = `
-            <td><strong>${doc.nome}</strong></td>
+            <td><strong>${textoSeguro(doc.nome)}</strong></td>
             <td>${formatDate(doc.validade)}</td>
             <td><span class="${statusClass}">${statusText}</span></td>
+            ${isCliente ? "" : `<td>${descreverQuemVe(doc)}</td>`}
             <td class="text-right">
-                ${doc.arquivoUrl ? `<a href="${doc.arquivoUrl}" download="${doc.nome}" target="_blank" class="btn btn-sm btn-outline"><i class="fa-solid fa-download"></i> Baixar</a>` : ''}
-                <button class="btn btn-sm btn-outline text-danger" onclick="deleteDocument('${doc.id}')" style="border-color:transparent"><i class="fa-solid fa-trash"></i></button>
+                ${doc.arquivoUrl ? `<a href="${doc.arquivoUrl}" download="${textoSeguro(doc.nome)}" target="_blank" class="btn btn-sm btn-outline"><i class="fa-solid fa-download"></i> Baixar</a>` : ''}
+                ${isCliente ? "" : `<button class="btn btn-sm btn-outline" onclick="openDocModal('${doc.id}')" title="Editar e escolher quem vê"><i class="fa-solid fa-pen"></i> Editar</button>
+                <button class="btn btn-sm btn-outline text-danger" onclick="deleteDocument('${doc.id}')" style="border-color:transparent"><i class="fa-solid fa-trash"></i></button>`}
             </td>
         `;
         tbody.appendChild(tr);

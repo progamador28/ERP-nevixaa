@@ -1312,7 +1312,7 @@
                 <section id="tab-docs" class="tab-pane">
                     <div class="d-flex justify-content-between align-items-center mb-4">
                         <h2><i class="fa-solid fa-file-contract text-primary"></i> Documentações e Certidões</h2>
-                        <button class="btn btn-primary" onclick="openDocModal()">
+                        <button class="btn btn-primary" id="btn-novo-documento" onclick="openDocModal()">
                             <i class="fa-solid fa-plus"></i> Novo Documento
                         </button>
                     </div>
@@ -1325,6 +1325,7 @@
                                         <th>Documento</th>
                                         <th>Vencimento</th>
                                         <th>Status</th>
+                                        <th id="th-docs-quem-ve">Quem vê</th>
                                         <th class="text-right">Ações</th>
                                     </tr>
                                 </thead>
@@ -2829,7 +2830,7 @@
     <div class="modal-overlay" id="modal-docs">
         <div class="modal">
             <div class="modal-header">
-                <h3><i class="fa-solid fa-file-arrow-up"></i> Adicionar Documento</h3>
+                <h3><i class="fa-solid fa-file-arrow-up"></i> <span id="doc-modal-titulo">Adicionar Documento</span></h3>
                 <button class="btn-close" onclick="closeDocModal()"><i class="fa-solid fa-xmark"></i></button>
             </div>
             <div class="modal-body">
@@ -2848,7 +2849,17 @@
                         <div class="file-upload-wrapper">
                             <input type="file" id="doc-arquivo" class="form-control" accept=".pdf,image/*">
                             <small class="text-muted mt-1 d-block"><i class="fa-solid fa-circle-info"></i> Selecione o arquivo (máx 5MB). Ele ficará salvo na nuvem.</small>
+                            <div class="text-muted d-none" id="doc-arquivo-atual" style="font-size:0.8rem; margin-top:4px;">Deixe em branco para manter o arquivo atual.</div>
                         </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="doc-visivel">Quem pode ver</label>
+                        <select id="doc-visivel" class="form-control" onchange="alternarClientesDoc()">
+                            <option value="equipe">Só a equipe Nevixa</option>
+                            <option value="escolhidos">Clientes escolhidos</option>
+                            <option value="todos">Todos os clientes</option>
+                        </select>
+                        <div id="doc-clientes" class="d-none" style="margin-top:10px; max-height:180px; overflow-y:auto; border:1px solid var(--color-border); border-radius:var(--radius-sm); padding:10px;"></div>
                     </div>
                     <div class="d-flex justify-content-end mt-4 gap-2">
                         <button type="button" class="btn btn-outline" onclick="closeDocModal()">Cancelar</button>
@@ -2993,7 +3004,7 @@
        })();
     </script>
     <!-- Script principal de lógica do aplicativo -->
-    <script src="app.js?v=2.4"></script>
+    <script src="app.js?v=2.5"></script>
     <!-- SweetAlert2 -->
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 </body>
