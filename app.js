@@ -75,6 +75,15 @@ async function realizarLoginReal(email, senha) {
     exibirCarregamentoLogin(true);
 
     try {
+        if (NO_APP && !(await temInternet())) {
+            const guardado = await entrarSemInternet(email, senha);
+            if (!guardado) return;
+            sessionStorage.setItem("nevixa_current_user", JSON.stringify(guardado));
+            await initDatabase();
+            checkAuth();
+            return;
+        }
+
         // 1. Autentica o usuário na camada de Auth do Supabase
         const { data: authData, error: authError } = await supabaseClient.auth.signInWithPassword({
             email: email,
@@ -113,6 +122,7 @@ async function realizarLoginReal(email, senha) {
 
         if (perfil.status === 'bloqueado') {
             uiAlert("Acesso Negado: Esta conta de usuário encontra-se desativada/bloqueada no sistema.");
+            await esquecerAcesso(email, perfil.id);
             await supabaseClient.auth.signOut();
             exibirCarregamentoLogin(false);
             return;
@@ -128,6 +138,7 @@ async function realizarLoginReal(email, senha) {
         };
 
         sessionStorage.setItem("nevixa_current_user", JSON.stringify(usuarioSessao));
+        await lembrarAcesso(email, senha, usuarioSessao).catch(e => console.warn("Acesso sem internet não guardado:", e));
         
         // Os dados só podem ser lidos depois do login
         await initDatabase();
@@ -135,7 +146,7 @@ async function realizarLoginReal(email, senha) {
         // Esconde a tela de login e inicializa o painel do sistema
         document.getElementById("login-overlay").classList.remove("active");
         checkAuth();
-        if (baseNuvem && perfil.papel !== 'cliente') checkPreventivasAutomaticas();
+        if (baseNuvem && !semInternet && perfil.papel !== 'cliente') checkPreventivasAutomaticas();
         
         // Log de Auditoria
         if (typeof addAuditLog === 'function') {
@@ -298,7 +309,6 @@ const state = {
     activeTab: "dashboard",
     activeSubTab: "equipamentos",
     userPermissions: {}, // { "email@example.com": ["dashboard", "notas", ...] }
-    isOffline: false, // Modo Offline Simulado (Melhoria 17)
     filters: {
         nota: { search: "", status: "Todos" },
         transacao: { search: "", tipo: "Todos", categoria: "Todos", dataInicio: "", dataFim: "" }
@@ -343,7 +353,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     initMobileNavigation();
     // Auto-gerar preventivas se necessário (somente equipe, com os dados da nuvem carregados)
     const usuarioSalvo = JSON.parse(sessionStorage.getItem("nevixa_current_user") || "null");
-    if (baseNuvem && usuarioSalvo && usuarioSalvo.papel !== "cliente") {
+    if (baseNuvem && !semInternet && usuarioSalvo && usuarioSalvo.papel !== "cliente") {
         checkPreventivasAutomaticas();
     }
     setupEventListeners();
@@ -379,49 +389,70 @@ function initDatabase() {
     return naFila(carregarDaNuvem); // espera os salvamentos em andamento
 }
 
+// Põe na tela os dados vindos da nuvem ou da cópia guardada no celular
+function aplicarDados(d) {
+    COLECOES.forEach(c => { state[c] = d[c] || []; });
+    state.auditLogs = d.auditLogs || [];
+    state.taxConfig = d.taxConfig || DEFAULT_TAX_CONFIG;
+    state.rateioConfig = d.rateioConfig || 10;
+    state.userPermissions = d.userPermissions || {};
+
+    // INTEGRIDADE DE DADOS: Limpa timesheets/transações órfãs cujas notas foram deletadas antes das atualizações de sistema
+    const validInvoiceIds = new Set(state.invoices.map(inv => inv.id));
+    state.timesheets = state.timesheets.filter(ts => validInvoiceIds.has(ts.notaFiscalId));
+    state.transactions = state.transactions.filter(t => !t.notaFiscalId || validInvoiceIds.has(t.notaFiscalId));
+
+    const inputRateio = document.getElementById("input-bi-rateio-perc");
+    if (inputRateio) inputRateio.value = state.rateioConfig;
+}
+
 async function carregarDaNuvem() {
     baseNuvem = null;
+    const usuario = usuarioDaSessao();
+    if (NO_APP && !usuario) return; // no aplicativo os dados só são lidos depois do login
+    let pacote = await lerPacote();
     try {
-        const { data: { session } } = await supabaseClient.auth.getSession();
-        if (!session) {
+        if (NO_APP && !(await temInternet())) throw new Error("sem internet");
+        const { data: { session }, error: erroSessao } = await comPrazo(supabaseClient.auth.getSession(), 20000);
+        if (NO_APP && !session && erroSessao && erroSessao.name === "AuthRetryableFetchError") throw erroSessao;
+        if (!session || (NO_APP && session.user.id !== usuario.id)) {
             // Sem login válido não há dados: volta para a tela de entrada
             sessionStorage.removeItem("nevixa_current_user");
             return;
         }
-        const { data: cloud, error } = await supabaseClient.rpc('carregar_dados');
-        if (error) throw error;
+        const lerNuvem = async () => {
+            const { data, error } = await comPrazo(supabaseClient.rpc('carregar_dados'), 60000);
+            if (error) throw error;
+            return data;
+        };
+        let cloud = await lerNuvem();
+        if (pacote && pacote.atual && await enviarPacote(pacote, cloud || {})) cloud = await lerNuvem();
+        semInternet = false;
+        pendentesNoCelular = 0;
             
         if (cloud) {
-            state.invoices = cloud.invoices || [];
-            state.transactions = cloud.transactions || [];
-            state.equipments = cloud.equipments || [];
-            state.calibrators = cloud.calibrators || [];
-            state.quotations = cloud.quotations || [];
-            state.tickets = cloud.tickets || [];
-            state.timesheets = cloud.timesheets || [];
-            state.documents = cloud.documents || [];
-            state.auditLogs = cloud.auditLogs || [];
-            state.taxConfig = cloud.taxConfig || DEFAULT_TAX_CONFIG;
-            state.rateioConfig = cloud.rateioConfig || 10;
-            state.userPermissions = cloud.userPermissions || {};
-            
-            // INTEGRIDADE DE DADOS: Limpa timesheets/transações órfãs cujas notas foram deletadas antes das atualizações de sistema
-            const validInvoiceIds = new Set(state.invoices.map(inv => inv.id));
-            state.timesheets = state.timesheets.filter(ts => validInvoiceIds.has(ts.notaFiscalId));
-            state.transactions = state.transactions.filter(t => !t.notaFiscalId || validInvoiceIds.has(t.notaFiscalId));
-
-            const inputRateio = document.getElementById("input-bi-rateio-perc");
-            if (inputRateio) inputRateio.value = state.rateioConfig;
-            
+            aplicarDados(cloud);
             baseNuvem = fotografarNuvem(cloud);
             CONFIGS.forEach(c => { baseNuvem.config[c] = JSON.stringify(state[c]); });
 
             saveStateToLocalStorageOnly(); // Mantém cache local atualizado
+            await mudarPacote({ base: { ...cloud, ...Object.fromEntries(CONFIGS.map(c => [c, state[c]])) }, atual: null })
+                .catch(e => console.warn("Cópia para uso sem internet não foi guardada:", e));
             console.log("Banco de dados sincronizado com a Nuvem (Supabase) com sucesso!");
+            if (NO_APP) setTimeout(() => { listaDeTecnicos().catch(() => {}); cuidarDosAvisos().catch(() => {}); }, 800);
             return;
         }
         baseNuvem = fotografarNuvem({}); // banco novo, ainda vazio
     } catch (err) {
+        pacote = await lerPacote(); // pode ter sido enviado antes da falha
+        if (pacote && pacote.base) {
+            console.warn("Sem internet: usando a cópia guardada neste celular.", err);
+            semInternet = true;
+            baseNuvem = fotografarNuvem(pacote.base);
+            aplicarDados(copiarDados(pacote.atual || pacote.base));
+            pendentesNoCelular = pacote.atual ? contarMudancas(calcularMudancas(baseNuvem, pacote.atual)) : 0;
+            return;
+        }
         console.warn("Aviso: Nuvem não inicializada ou vazia, usando LocalStorage...", err);
     }
 
@@ -502,6 +533,8 @@ function fotografarNuvem(dados) {
     return base;
 }
 
+const copiarDados = d => JSON.parse(JSON.stringify(d));
+
 function copiarEstado() {
     return JSON.parse(JSON.stringify(Object.fromEntries([...COLECOES, ...CONFIGS, "auditLogs"].map(c => [c, state[c]]))));
 }
@@ -552,14 +585,27 @@ async function saveStateToLocalStorage() {
         const atual = copiarEstado();
         const mudancas = calcularMudancas(baseNuvem, atual);
         if (!mudancas) return;
+        if (NO_APP) {
+            // Guarda antes de enviar: se o aplicativo fechar ou o sinal cair no meio, nada se perde
+            try { await mudarPacote({ atual }); }
+            catch (e) { avisarFalhaNuvem("Não foi possível guardar neste celular. Verifique o espaço livre e não feche o aplicativo."); }
+            if (semInternet) { pendentesNoCelular = contarMudancas(mudancas); mostrarConexao(); return; }
+        }
         try {
-            const { error, status } = await supabaseClient.rpc('aplicar_mudancas', { p: mudancas });
+            if (NO_APP && !(await temInternet())) throw new Error("sem internet");
+            const { error, status } = await comPrazo(supabaseClient.rpc('aplicar_mudancas', { p: mudancas }), NO_APP ? 90000 : 600000);
             if (!error) {
                 baseNuvem = fotografarNuvem(atual);
+                if (NO_APP) {
+                    await mudarPacote({ base: atual, atual: null }).catch(() => {});
+                    cuidarDosAvisos().catch(() => {});
+                }
                 recarregar = !!state.currentUser && state.currentUser.papel === "cliente"; // o número da OS é dado pelo banco
                 return;
             }
             console.error('Erro ao salvar na nuvem:', error);
+            if (NO_APP && (status === 401 || !recusadoPeloBanco(error, status))) throw error;
+            if (NO_APP) await mudarPacote({ atual: null }).catch(() => {});
             if (status === 401 || status === 403 || error.code === '42501' || error.code === '22023') {
                 recarregar = true; // recusado pelo banco: volta para a versão da nuvem
                 avisarFalhaNuvem("Alteração não salva: " + error.message);
@@ -567,6 +613,12 @@ async function saveStateToLocalStorage() {
                 avisarFalhaNuvem("Não foi possível salvar na nuvem. A alteração será reenviada no próximo salvamento; não feche esta página.");
             }
         } catch (err) {
+            if (NO_APP) { // continua guardado; sincronizar() envia quando a conexão voltar
+                semInternet = true;
+                pendentesNoCelular = contarMudancas(mudancas);
+                mostrarConexao();
+                return;
+            }
             console.error('Falha de conexão ao salvar na nuvem:', err);
             avisarFalhaNuvem("Sem conexão com a nuvem. A alteração será reenviada no próximo salvamento; não feche esta página.");
         }
@@ -632,6 +684,10 @@ async function sairDaConta() {
     // Se só sobraram registros de atividade, não há trabalho do usuário a perder
     const pendente = baseNuvem && calcularMudancas(baseNuvem, copiarEstado());
     if (pendente && (Object.keys(pendente.colecoes).length || Object.keys(pendente.config).length) && !confirm("Há alterações que ainda não foram salvas na nuvem. Sair mesmo assim e perdê-las?")) return;
+    if (semInternet && !confirm("Você está sem internet. Se sair agora, só vai conseguir entrar de novo com conexão. Sair mesmo assim?")) return;
+    const quemSai = state.currentUser;
+    await desligarAvisos();
+    if (quemSai) await esquecerAcesso(quemSai.email, quemSai.id);
     baseNuvem = null;
     sessionStorage.removeItem("nevixa_current_user");
     // Encerra a sessão e não deixa dados do ERP neste computador (a assinatura salva é mantida)
@@ -651,9 +707,11 @@ function checkAuth() {
         
         if (state.currentUser.papel === "tecnico" && state.activeTab === "dashboard") {
             switchTab("notas");
-        } else {
-            renderApp();
+            if (state.activeTab === "dashboard") switchTab("operacoes"); // sem permissão para Notas
         }
+        renderApp();
+        mostrarConexao();
+        seguirAviso();
     } else {
         state.currentUser = null;
         document.getElementById("login-overlay").classList.add("active");
@@ -2365,13 +2423,7 @@ window.iniciarAtendimentoChamado = async function(id) {
     if (!tk) return;
     
     try {
-        const { data: tecnicos, error } = await supabaseClient
-            .from('perfis')
-            .select('nome')
-            .eq('papel', 'tecnico')
-            .eq('status', 'ativo');
-            
-        if (error) throw error;
+        const tecnicos = await listaDeTecnicos();
         
         if (!tecnicos || tecnicos.length === 0) {
             uiAlert("Nenhum técnico ativo encontrado na Gestão de Acessos.", "warning");
@@ -3128,29 +3180,15 @@ if (btnCobrancaWhatsApp) {
 }
 
 // ==========================================================================
-// SIMULADOR CONEXÃO OFFLINE (Melhoria 17)
+// SITUAÇÃO DA CONEXÃO
 // ==========================================================================
 const btnToggleOffline = document.getElementById("btn-toggle-offline");
 if (btnToggleOffline) {
-    btnToggleOffline.addEventListener("click", () => {
-        state.isOffline = !state.isOffline;
-        
-        const btn = document.getElementById("btn-toggle-offline");
-        const icon = btn.querySelector("i");
-        const txt = document.getElementById("connection-status-text");
-        
-        if (state.isOffline) {
-            icon.className = "fa-solid fa-wifi-slash text-danger";
-            txt.innerText = "Offline";
-            btn.classList.add("btn-danger-outline"); // visual warning
-            uiAlert("Sistema em modo OFFLINE. Todas as alterações serão mantidas localmente de forma resiliente.");
-        } else {
-            icon.className = "fa-solid fa-wifi text-success";
-            txt.innerText = "Online";
-            btn.classList.remove("btn-danger-outline");
-            uiAlert("Conexão restabelecida! Sincronização dos dados locais concluída com sucesso.");
-            addAuditLog("Sincronização de Rede", "Sessão offline sincronizada com os servidores centrais da Nevixa.");
-        }
+    btnToggleOffline.addEventListener("click", async () => {
+        if (NO_APP && (semInternet || pendentesNoCelular)) { sincronizar(true); return; }
+        uiAlert(await temInternet()
+            ? "Conectado à nuvem."
+            : (NO_APP ? "Sem internet no momento. Você pode continuar: o que salvar fica guardado neste celular." : "Sem conexão com a nuvem. Verifique a internet antes de continuar."));
     });
 }
 
@@ -3836,11 +3874,6 @@ if (formTransacao) {
         if (btnSubmit) {
             btnSubmit.innerHTML = originalBtnText;
             btnSubmit.disabled = false;
-        }
-        
-        // Se for offline, avisa o usuário do salvamento local (Melhoria 17)
-        if (state.isOffline) {
-            uiAlert("Registro gravado no dispositivo (Offline). Será sincronizado quando a conexão retornar.");
         }
         
         saveStateToLocalStorage();

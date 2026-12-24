@@ -3085,3 +3085,48 @@ body.light-mode #billing-reminders-box { background: #ffffff !important; }
     a:focus,
     button:focus { outline: none; }
 }
+
+/* Atendimento sem internet (só no aplicativo) */
+#faixa-sem-internet {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 14px;
+    padding: 10px 12px;
+    border-left: 4px solid #d97706;
+    border-radius: var(--radius-sm);
+    background: #fef3c7;
+    color: #78350f;
+    font-size: 0.85rem;
+    line-height: 1.35;
+}
+#faixa-sem-internet span { flex: 1; }
+#faixa-sem-internet button {
+    flex-shrink: 0;
+    padding: 8px 12px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: #78350f;
+    color: #ffffff;
+    font: inherit;
+    font-weight: 600;
+}
+#cobertura-envio {
+    position: fixed;
+    inset: 0;
+    z-index: 100000;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 24px;
+    background: rgba(11, 18, 32, 0.92);
+    color: #ffffff;
+    text-align: center;
+}
+#cobertura-envio i { font-size: 2.4rem; }
+@media print {
+    #faixa-sem-internet,
+    #cobertura-envio { display: none !important; }
+}
