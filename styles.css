@@ -2613,8 +2613,8 @@ body.light-mode .desgaste-tubo-box {
 }
 
 /* Variações de Cores da Etiqueta */
-.tipo-preventiva { border-color: #0d6efd; }
-.tipo-preventiva .etiqueta-title { background-color: #0d6efd; }
+.tipo-preventiva { border-color: #12476e; }
+.tipo-preventiva .etiqueta-title { background-color: #12476e; }
 
 .tipo-corretiva { border-color: #fd7e14; }
 .tipo-corretiva .etiqueta-title { background-color: #fd7e14; }
@@ -2677,6 +2677,9 @@ body.light-mode .desgaste-tubo-box {
     }
     
     .etiqueta-card {
+        width: 70mm !important;
+        height: 40mm !important;
+        overflow: hidden !important;
         border-width: 3px !important;
         box-shadow: none !important;
         background: white !important;

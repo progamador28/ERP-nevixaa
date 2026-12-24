@@ -2795,22 +2795,22 @@
                     <div style="border: 1px solid var(--color-border); border-radius: var(--radius-sm); padding:15px; background:rgba(255,255,255,0.01);">
                         <h4 style="font-size:0.85rem; font-weight:700; color:var(--color-secondary); text-transform:uppercase; margin-bottom:10px; border-bottom:1px solid var(--color-border); padding-bottom:4px;">5. CONFORMIDADE DO CLIENTE & ASSINATURAS</h4>
                         <p style="font-size:0.75rem; margin-bottom:15px;">Declaramos que os serviços acima descritos foram realizados a contento e o equipamento encontra-se operacional.</p>
-                        <div class="metrics-grid" style="grid-template-columns: 1fr 1fr; gap:16px;">
-                            <div class="text-center" style="border: 1px solid var(--color-border); padding: 10px; border-radius: var(--radius-sm); background:rgba(0,0,0,0.2);">
-                                <div style="background:#ffffff; padding:4px; border-radius:var(--radius-sm); display:inline-block; margin-bottom:10px; border:1px solid var(--color-border);">
-                                    <img id="rat-view-tecnico-signature-img" src="" alt="Assinatura do Técnico" style="height:60px; display:block;">
+                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:40px; margin-top:10px;">
+                            <div>
+                                <div style="height:70px; display:flex; align-items:flex-end; justify-content:center;">
+                                    <img id="rat-view-tecnico-signature-img" src="" alt="Assinatura do Técnico" style="max-height:70px; max-width:100%; display:block;">
                                 </div>
-                                <p style="font-size:0.8rem; font-weight:700; margin-bottom:2px; color:var(--color-text);" id="rat-view-tecnico-assinatura-nome">Técnico</p>
-                                <p style="font-size:0.65rem; color:var(--color-text-muted); margin-bottom:0;">Técnico de Campo</p>
-                                <p style="font-size:0.65rem; color:var(--color-secondary); margin-top:4px;">Assinatura Eletrônica do Técnico</p>
+                                <div style="border-top:1px solid #333;"></div>
+                                <p style="font-size:0.85rem; font-weight:700; margin:6px 0 2px 0;" id="rat-view-tecnico-assinatura-nome">Técnico</p>
+                                <p style="font-size:0.7rem; margin:0;">Técnico em Eletrotécnica · CFT/CRT-07 nº 04399149221</p>
                             </div>
-                            <div class="text-center" style="border: 1px solid var(--color-border); padding: 10px; border-radius: var(--radius-sm); background:rgba(0,0,0,0.2);">
-                                <div style="background:#ffffff; padding:4px; border-radius:var(--radius-sm); display:inline-block; margin-bottom:10px; border:1px solid var(--color-border);">
-                                    <img id="rat-view-signature-img" src="" alt="Assinatura do Cliente" style="height:60px; display:block;">
+                            <div>
+                                <div style="height:70px; display:flex; align-items:flex-end; justify-content:center;">
+                                    <img id="rat-view-signature-img" src="" alt="Assinatura do Cliente" style="max-height:70px; max-width:100%; display:block;">
                                 </div>
-                                <p style="font-size:0.8rem; font-weight:700; margin-bottom:2px; color:var(--color-text);" id="rat-view-resp-nome">Mariana Ramos</p>
-                                <p style="font-size:0.65rem; color:var(--color-text-muted); margin-bottom:0;" id="rat-view-resp-cargo">Engenheira Clínica</p>
-                                <p style="font-size:0.65rem; color:var(--color-secondary); margin-top:4px;">Assinatura Eletrônica do Cliente</p>
+                                <div style="border-top:1px solid #333;"></div>
+                                <p style="font-size:0.85rem; font-weight:700; margin:6px 0 2px 0;" id="rat-view-resp-nome">Cliente</p>
+                                <p style="font-size:0.7rem; margin:0;" id="rat-view-resp-cargo">Cargo</p>
                             </div>
                         </div>
                     </div>
@@ -2889,8 +2889,12 @@
                     <div id="pub-eq-ultima">15/07/2026</div>
                 </div>
                 <div class="info-group">
-                    <label>Próxima Manutenção</label>
+                    <label>Próxima Preventiva</label>
                     <div id="pub-eq-proxima" class="text-primary font-weight-bold">15/01/2027</div>
+                </div>
+                <div class="info-group">
+                    <label>Responsável Técnico</label>
+                    <div>Maciel Monteiro do Vale · CFT/CRT-07 nº 04399149221</div>
                 </div>
             </div>
             
@@ -2918,7 +2922,7 @@
                     </select>
                 </div>
                 
-                <p class="text-muted" style="font-size: 0.8rem;">Visualização (tamanho adaptável para impressão)</p>
+                <p class="text-muted" style="font-size: 0.8rem;">Visualização — etiqueta 70 × 40 mm</p>
                 
                 <!-- A Etiqueta em Si -->
                 <div id="print-label-container" class="print-label-wrapper">
@@ -2936,6 +2940,14 @@
                         <div class="etiqueta-body">
                             <div class="et-fields">
                                 <div class="et-row">
+                                    <strong>EQUIPAMENTO:</strong>
+                                    <span id="et-equipamento">-</span>
+                                </div>
+                                <div class="et-row">
+                                    <strong>SÉRIE:</strong>
+                                    <span id="et-serie">-</span>
+                                </div>
+                                <div class="et-row">
                                     <strong>OS / TAG:</strong>
                                     <span id="et-tag">001</span>
                                 </div>
@@ -2946,6 +2958,10 @@
                                 <div class="et-row">
                                     <strong>PRÓXIMA:</strong>
                                     <span id="et-proxima">15/01/2027</span>
+                                </div>
+                                <div class="et-row">
+                                    <strong>RESPONSÁVEL:</strong>
+                                    <span>Maciel M. do Vale · CFT/CRT-07 04399149221</span>
                                 </div>
                             </div>
                             <div class="et-qr">

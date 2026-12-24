@@ -6547,6 +6547,8 @@ function atualizarPreviewEtiqueta() {
     }
     
     document.getElementById("et-tag").innerText = eq.tag || "-";
+    document.getElementById("et-equipamento").innerText = eq.nome || "-";
+    document.getElementById("et-serie").innerText = eq.serial || "-";
     
     // Gerar QR Code Dinâmico apontando para o site atual com parametro
     const baseUrl = window.location.origin + window.location.pathname;
@@ -6639,18 +6641,10 @@ async function initPublicView(equipId) {
         if (dataExecucao) {
             document.getElementById("pub-eq-ultima").innerText = formatDate(dataExecucao);
             
-            if (tipoUrl === "preventiva" || tipoUrl === "calibracao" || tipoUrl === "seguranca") {
-                let mesesCiclo = eq.periodicidade || 3;
-                if (tipoUrl === "preventiva") mesesCiclo = 3;
-                else if (tipoUrl === "calibracao") mesesCiclo = 12;
-                else if (tipoUrl === "seguranca") mesesCiclo = 12;
-                
-                const proxima = new Date(dataExecucao);
-                proxima.setMonth(proxima.getMonth() + mesesCiclo);
-                document.getElementById("pub-eq-proxima").innerText = formatDate(proxima.toISOString().split("T")[0]);
-            } else {
-                document.getElementById("pub-eq-proxima").innerText = "-";
-            }
+            const mesesCiclo = eq.periodicidade || 3;
+            const proxima = new Date(dataExecucao);
+            proxima.setMonth(proxima.getMonth() + mesesCiclo);
+            document.getElementById("pub-eq-proxima").innerText = formatDate(proxima.toISOString().split("T")[0]);
         } else {
             document.getElementById("pub-eq-ultima").innerText = "-";
             document.getElementById("pub-eq-proxima").innerText = "-";
@@ -6833,3 +6827,4 @@ function setupSignatureImageImport(inputId, canvasId) {
         }
     });
 }
+
