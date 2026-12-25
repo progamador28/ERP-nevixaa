@@ -74,6 +74,8 @@ function osParaFaturar(hospital) {
         .sort((a, b) => String(b.dataFimAtendimento || b.dataAbertura).localeCompare(String(a.dataFimAtendimento || a.dataAbertura)));
 }
 
+// Há cadastros com o nome do aparelho no campo da série: esse texto não pode sair na nota como nº de série
+const serieDe = e => { const s = String(e.serial || "").trim(); return !s || semAcento(s) === semAcento(e.nome) || /^(n\/?a|s\/?n|-+)$/i.test(s) ? "" : s; };
 // A OS guarda só o nome do equipamento. Com dois iguais no mesmo hospital não dá para saber qual é: não inventa a série.
 function equipamentoDaOs(t) {
     const iguais = state.equipments.filter(e => semAcento(e.cliente) === semAcento(t.hospital) && semAcento(e.nome) === semAcento(t.equipamento));
@@ -86,7 +88,7 @@ function montarDescricao(lista, hospital, garantia, pagamento) {
     const partes = lista.map(t => {
         const e = equipamentoDaOs(t);
         return {
-            nome: t.equipamento + (e && !vazio(e.serial) ? `, nº de série ${e.serial}` : "") + (e && !vazio(e.tag) ? `, TAG ${e.tag}` : ""),
+            nome: t.equipamento + (e && serieDe(e) ? `, nº de série ${serieDe(e)}` : "") + (e && !vazio(e.tag) ? `, TAG ${e.tag}` : ""),
             servico: /^Manutenção Preventiva Automática \(/.test(t.descricaoServico || "") ? "" : (t.descricaoServico || "").replace(/\s+/g, " ").trim()
         };
     });
@@ -125,7 +127,7 @@ function desenharOs(marcadas = []) {
         const rotulo = document.createElement("label"), marca = document.createElement("input"), texto = document.createElement("span"), menor = document.createElement("small");
         rotulo.className = "emi-os-item"; marca.type = "checkbox"; marca.value = t.id; marca.checked = marcadas.includes(t.id);
         texto.textContent = `${t.numero} · ${t.equipamento}`;
-        menor.textContent = `${t.tipo} · ${formatDate(String(t.dataFimAtendimento || t.dataAbertura || "").slice(0, 10))}` + (equipamentoDaOs(t) ? "" : " · série não identificada, complete no texto");
+        menor.textContent = `${t.tipo} · ${formatDate(String(t.dataFimAtendimento || t.dataAbertura || "").slice(0, 10))}` + (equipamentoDaOs(t) && serieDe(equipamentoDaOs(t)) ? "" : " · série não identificada, complete no texto");
         texto.appendChild(menor); rotulo.append(marca, texto); caixa.appendChild(rotulo);
     });
 }
@@ -155,7 +157,7 @@ function avisosDaNota() {
     if (/\d\.?\d{1,2}:\d{2}\b/.test(texto) && /conta\s+\d+[.\s]*\d{1,2}:\d{2}/i.test(texto)) a.push("Há um horário colado no número da conta, no texto do pagamento.");
     // Mesmo aparelho cobrado há pouco: pode ser serviço novo, pode ser cobrança em dobro
     const recentes = state.invoices.filter(i => i.status !== "Cancelado" && !(x && numeroPuro(i.numeroNota) === x.numero) && Date.now() - new Date(i.dataEmissao + "T12:00") < 45 * 864e5);
-    const series = [...new Set(state.equipments.map(e => String(e.serial || "").trim()).filter(s => s.length >= 5 && texto.includes(s)))];
+    const series = [...new Set(state.equipments.map(serieDe).filter(s => s.length >= 5 && texto.includes(s)))];
     series.forEach(s => recentes.filter(i => String(i.descricao || "").includes(s)).forEach(i => a.push(`A série ${s} já está na nota ${i.numeroNota}, de ${formatDate(i.dataEmissao)}. Confira se não é cobrança em dobro.`)));
     if (!x) return a;
     if (x.telefone && soNumeros(x.telefone).length < 11) a.push("O telefone da Nevixa nesta nota está incompleto. Corrija no Emissor Nacional para as próximas.");
@@ -180,7 +182,11 @@ function mostrarAvisosNota() {
 
 // ---------- envio ao governo
 let envioNota = null; // { ambiente, pronto, motivo, validade, emissoes }
-const codigoCidade = nome => Object.keys(EMISSAO.municipios).find(k => semAcento(EMISSAO.municipios[k]) === semAcento(nome)) || "";
+// Aceita "Ferreira Gomes", "Ferreira Gomes -AP", "Macapá/AP", "Santana (Amapá)". A cidade Amapá sozinha continua valendo
+const codigoCidade = nome => {
+    const c = semAcento(nome).replace(/[\s,.()\/–-]+/g, " ").trim().replace(/ (ap|amapa)$/, "");
+    return Object.keys(EMISSAO.municipios).find(k => semAcento(EMISSAO.municipios[k]) === c) || "";
+};
 const NOME_AMBIENTE = { teste: "ambiente de testes, sem valor fiscal", producao: "nota real, com valor fiscal" };
 
 function cidadeDoCliente(codigo) {
