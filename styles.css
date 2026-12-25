@@ -3168,6 +3168,17 @@ body.light-mode .emi-passo span { color: #fff; }
 .emi-codigos .larga { grid-column: 1 / -1; }
 .emi-solta { border: 2px dashed var(--color-border); border-radius: var(--radius-md); padding: 20px; justify-content: center; cursor: pointer; font-size: 0.9rem; }
 .emi-solta:hover, .emi-solta.arrastando, .emi-arquivo:focus-visible + .emi-lida { border-color: var(--color-primary); }
+.emi-pendentes:empty { display: none; }
+#emi-envio .emi-passo { margin-top: 22px; }
+.emi-pendentes > div { border: 1px solid #f59e0b; border-radius: var(--radius-md); padding: 12px 14px; margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; }
+.emi-pendentes p { flex-basis: 100%; font-size: 0.88rem; margin: 0; }
+.emi-conferencia { border: 1px solid var(--color-primary); border-radius: var(--radius-md); padding: 16px; margin-top: 14px; }
+.emi-conferencia h5 { font-size: 0.95rem; margin-bottom: 10px; }
+.emi-resumo > div { padding: 7px 0; border-top: 1px solid var(--color-border); font-size: 0.88rem; }
+.emi-resumo span { display: block; color: var(--color-text-muted); font-size: 0.76rem; }
+.emi-resumo strong { font-weight: 500; overflow-wrap: anywhere; }
+.emi-conferencia .emi-pe { margin-top: 14px; flex-wrap: wrap; }
+#modal-emitir:not(.com-envio) .so-envio, #modal-emitir.com-envio .sem-envio, #modal-emitir.com-xml .so-envio { display: none; }
 .emi-arquivo { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .emi-lida { margin: 12px 0; font-size: 0.9rem; }
 #modal-emitir:not(.com-xml) .so-xml, #modal-emitir.com-xml .so-preparo, #modal-emitir.com-xml .emi-copiar, #modal-emitir.com-xml #emi-refazer { display: none; }

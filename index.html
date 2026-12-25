@@ -27,7 +27,7 @@
     <!-- html2pdf.js -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
     <!-- Folha de estilos customizada -->
-    <link rel="stylesheet" href="styles.css?v=2.9">
+    <link rel="stylesheet" href="styles.css?v=3.0">
     <script src="logo_b64.js"></script>
 </head>
 <body>
@@ -1587,6 +1587,7 @@
                     <div class="form-group col-6"><label for="emi-cep" data-copiar>CEP</label><input type="text" id="emi-cep" inputmode="numeric" autocomplete="off"></div>
                     <div class="form-group col-6"><label for="emi-cidade" data-copiar>Cidade onde o serviço foi feito</label><input type="text" id="emi-cidade" autocomplete="off"></div>
                 </div>
+                <div class="form-group so-envio"><label for="emi-cidade-cliente">Cidade do cliente (endereço do CNPJ)</label><select id="emi-cidade-cliente"></select></div>
                 <div class="form-group"><label for="emi-pagamento">Pagamento (entra no fim do texto)</label><input type="text" id="emi-pagamento" autocomplete="off"></div>
                 <div class="form-group">
                     <label for="emi-descricao" data-copiar>Descrição do serviço</label>
@@ -1595,9 +1596,22 @@
                 </div>
                 <div id="emi-avisos" class="emi-avisos" role="status"></div>
 
-                <h4 class="emi-passo so-preparo"><span>2</span> Emita no site do governo</h4>
+                <div id="emi-pendentes" class="emi-pendentes" role="status"></div>
+                <div id="emi-envio" class="so-preparo" style="display:none">
+                    <h4 class="emi-passo"><span>2</span> Emita pelo ERP</h4>
+                    <p id="emi-ambiente" class="emi-dica"></p>
+                    <p id="emi-validade" class="emi-dica text-danger"></p>
+                    <button type="button" id="emi-enviar" class="btn btn-primary">Conferir e emitir</button>
+                    <div id="emi-conferencia" class="emi-conferencia" style="display:none">
+                        <h5>Confira antes de emitir</h5>
+                        <div id="emi-resumo" class="emi-resumo"></div>
+                        <div class="emi-pe"><button type="button" id="emi-voltar" class="btn btn-outline">Voltar e corrigir</button><button type="button" id="emi-confirmar" class="btn btn-primary">Emitir</button></div>
+                    </div>
+                </div>
+
+                <h4 class="emi-passo so-preparo"><span class="sem-envio">2</span><span class="so-envio">ou</span> Emita no site do governo</h4>
                 <div class="so-preparo">
-                    <p class="emi-dica">Copie os campos acima e use os códigos abaixo. O ERP não envia nada ao governo.</p>
+                    <p class="emi-dica">Copie os campos acima e use os códigos abaixo.</p>
                     <details class="emi-detalhe"><summary>Códigos e impostos do padrão Nevixa</summary><div id="emi-codigos" class="emi-codigos"></div></details>
                     <a class="btn btn-outline" href="https://www.nfse.gov.br/EmissorNacional" target="_blank" rel="noopener"><i class="fa-solid fa-arrow-up-right-from-square"></i> Abrir Emissor Nacional</a>
                 </div>
@@ -3074,7 +3088,7 @@
     <!-- Script principal de lógica do aplicativo -->
     <script src="aplicativo.js?v=1.1"></script>
     <script src="app.js?v=3.3"></script>
-    <script src="emissao.js?v=1.0"></script>
+    <script src="emissao.js?v=1.1"></script>
     <!-- SweetAlert2 -->
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 </body>

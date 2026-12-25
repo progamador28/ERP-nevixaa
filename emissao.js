@@ -1,11 +1,13 @@
 // ==========================================================================
 // EMITIR NOTA DE SERVIÇO (NFS-e, Emissor Nacional)
-// Monta a nota a partir das OS e lança no ERP pelo XML oficial. NÃO envia nada ao governo: quem emite é o usuário, no site.
+// Monta a nota a partir das OS, envia ao governo pela função /api/nota (só depois da conferência do usuário) e lança no ERP pelo XML oficial.
+// Sem o certificado cadastrado na Vercel, o envio fica escondido e a tela serve para copiar os dados para o site.
 // CNPJ, endereço e pagamento de cada hospital vêm da última nota lançada por XML; nada disso fica neste arquivo, que é público.
 // ==========================================================================
 const EMISSAO = {
     cnpj: "63591634000186",
     limite: 2000,
+    municipios: { "1600105": "Amapá", "1600204": "Calçoene", "1600212": "Cutias", "1600238": "Ferreira Gomes", "1600253": "Itaubal", "1600279": "Laranjal do Jari", "1600303": "Macapá", "1600402": "Mazagão", "1600501": "Oiapoque", "1600154": "Pedra Branca do Amapari", "1600535": "Porto Grande", "1600550": "Pracuúba", "1600600": "Santana", "1600055": "Serra do Navio", "1600709": "Tartarugalzinho", "1600808": "Vitória do Jari" }, // códigos do IBGE
     // Na ordem das etapas do site: [etapa, [campo, resposta]...]
     codigos: [
         ["Pessoas", ["Preencher as informações IBS/CBS", "Sim"], ["Destinatário é o próprio adquirente", "Sim"], ["Emitir como", "Prestador/Fornecedor"], ["Intermediário", "Não informado"]],
@@ -50,7 +52,8 @@ function lerXmlNfse(texto) {
         cidade: ler(inf, "xLocPrestacao"), substitui: ler(dps, "subst>chSubstda"),
         tomador: toma ? {
             cnpj: ler(toma, "CNPJ") || ler(toma, "CPF"), nome: ler(toma, "xNome"), cep: ler(toma, "end>endNac>CEP"),
-            endereco: [ler(toma, "end>xLgr"), ler(toma, "end>nro"), ler(toma, "end>xCpl"), ler(toma, "end>xBairro")].filter(Boolean).join(", ")
+            endereco: [ler(toma, "end>xLgr"), ler(toma, "end>nro"), ler(toma, "end>xCpl"), ler(toma, "end>xBairro")].filter(Boolean).join(", "),
+            partes: { lgr: ler(toma, "end>xLgr"), nro: ler(toma, "end>nro"), cpl: ler(toma, "end>xCpl"), bairro: ler(toma, "end>xBairro"), cMun: ler(toma, "end>endNac>cMun") }
         } : { cnpj: "", nome: "", cep: "", endereco: "" }
     };
     if (!/^\d{50}$|^\d+[A-Z0-9]*$/.test(n.chave) || !/^\d+$/.test(n.numero) || !(n.valor > 0) || !/^\d{4}-\d\d-\d\d$/.test(n.emissao)) throw new Error("O XML está incompleto: faltam número, chave, data ou valor.");
@@ -133,6 +136,7 @@ function preencherTomador(t, cidade) {
     elNota("endereco").value = t && t.endereco || "";
     elNota("cep").value = t && t.cep || "";
     elNota("cidade").value = cidade || "";
+    cidadeDoCliente(t && t.partes && t.partes.cMun || codigoCidade(cidade));
 }
 
 function trocarHospital() {
@@ -174,7 +178,138 @@ function mostrarAvisosNota() {
     lista.forEach(t => { const p = document.createElement("p"); p.textContent = t; caixa.appendChild(p); });
 }
 
-const CAMPOS_NOTA = ["hospital", "cnpj", "tomador", "endereco", "cep", "cidade", "valor", "garantia", "pagamento", "descricao"];
+// ---------- envio ao governo
+let envioNota = null; // { ambiente, pronto, motivo, validade, emissoes }
+const codigoCidade = nome => Object.keys(EMISSAO.municipios).find(k => semAcento(EMISSAO.municipios[k]) === semAcento(nome)) || "";
+const NOME_AMBIENTE = { teste: "ambiente de testes, sem valor fiscal", producao: "nota real, com valor fiscal" };
+
+function cidadeDoCliente(codigo) {
+    const s = elNota("cidade-cliente"); s.innerHTML = "";
+    const op = (v, t) => { const o = document.createElement("option"); o.value = v; o.textContent = t; s.appendChild(o); };
+    op("", "Escolha"); Object.entries(EMISSAO.municipios).forEach(([v, t]) => op(v, t));
+    if (codigo && !EMISSAO.municipios[codigo]) op(codigo, `Código IBGE ${codigo}`);
+    s.value = codigo || "";
+}
+
+// "Rua, número, complemento, bairro" -> partes. Se o texto é o da última nota, usa as partes exatas do XML.
+function partesDoEndereco() {
+    const texto = elNota("endereco").value.trim(), ultima = ultimaNotaDe(elNota("hospital").value.trim()), t = ultima && ultima.fiscal.tomador;
+    if (t && t.partes && t.endereco === texto) return t.partes;
+    const p = texto.split(",").map(x => x.trim()).filter(Boolean);
+    return p.length < 3 ? { lgr: "", nro: "", cpl: "", bairro: "" } : { lgr: p[0], nro: p[1], cpl: p.slice(2, -1).join(", "), bairro: p[p.length - 1] };
+}
+
+async function chamarNota(corpo) {
+    if (typeof semInternet !== "undefined" && semInternet) throw new Error("Sem internet. Tente de novo quando a conexão voltar.");
+    const { data } = await supabaseClient.auth.getSession();
+    if (!data.session) throw new Error("Entre de novo no ERP.");
+    let r, d;
+    try { r = await fetch("/api/nota", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + data.session.access_token }, body: JSON.stringify(corpo) }); d = await r.json(); }
+    catch (e) { throw Object.assign(new Error("Fiquei sem resposta. A nota pode ter sido emitida: use Verificar antes de tentar de novo."), { semResposta: true }); }
+    if (!r.ok) throw new Error(d.erro || "Não foi possível falar com a emissão.");
+    return d;
+}
+
+async function carregarEnvio() {
+    try { envioNota = await chamarNota({ acao: "situacao" }); } catch (e) { envioNota = null; }
+    desenharEnvio();
+}
+
+function desenharEnvio() {
+    const caixa = elNota("envio"), v = envioNota, pendentes = elNota("pendentes");
+    caixa.style.display = v && v.pronto ? "" : "none";
+    document.getElementById("modal-emitir").classList.toggle("com-envio", !!(v && v.pronto));
+    elNota("ambiente").textContent = !v ? "" : v.pronto ? (v.ambiente === "producao" ? "" : "Modo de teste: a nota vai para o ambiente de testes do governo e não tem valor fiscal.") : "";
+    elNota("enviar").textContent = v && v.ambiente === "producao" ? "Conferir e emitir" : "Conferir e emitir teste";
+    const dias = v && v.validade ? Math.ceil((new Date(v.validade + "T12:00") - Date.now()) / 864e5) : 999;
+    elNota("validade").textContent = dias <= 30 ? `O certificado A1 vence em ${formatDate(v.validade)}. Renove antes disso.` : "";
+    pendentes.innerHTML = "";
+    const lancadas = new Set(state.invoices.map(i => i.fiscal && i.fiscal.chave).filter(Boolean));
+    (v ? v.emissoes : []).filter(e => e.situacao !== "emitida" || (e.ambiente === "producao" && !lancadas.has(e.chave))).forEach(e => {
+        const linha = document.createElement("div"), texto = document.createElement("p"), quem = `${e.pedido.tomador.nome}, ${formatCurrency(e.pedido.centavos / 100)}`;
+        const botao = (nome, acao) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn btn-outline btn-sm"; b.textContent = nome; b.addEventListener("click", () => comBotao(b, acao)); linha.appendChild(b); };
+        linha.appendChild(texto);
+        if (e.situacao === "emitida") { texto.textContent = `Nota emitida e ainda não lançada no ERP: ${quem}.`; botao("Lançar no ERP", () => usarNotaEmitida(e)); }
+        else if (e.situacao === "reservada") texto.textContent = `Pedido não enviado: ${quem}. Ele é liberado sozinho em 10 minutos.`;
+        else {
+            texto.textContent = e.semNota ? `O governo não tem nota deste pedido: ${quem}. Você pode enviar de novo o mesmo pedido ou desistir.` : `Sem resposta do governo: ${quem}. Verifique antes de emitir outra.`;
+            botao("Verificar", () => acaoNota("verificar", e));
+            if (e.semNota) { botao("Enviar de novo", () => acaoNota("reenviar", e)); botao("Desistir", () => acaoNota("desistir", e)); }
+        }
+        pendentes.appendChild(linha);
+    });
+}
+
+async function comBotao(b, acao) { b.disabled = true; try { await acao(); } catch (e) { uiAlert(e.message || "Não foi possível concluir."); } finally { b.disabled = false; } }
+
+async function acaoNota(acao, e) { await resultadoDaNota(await chamarNota({ acao, id: e.id })); }
+
+async function resultadoDaNota(e) {
+    if (envioNota) envioNota.emissoes = [e, ...envioNota.emissoes.filter(x => x.id !== e.id)].filter(x => x.situacao !== "recusada");
+    desenharEnvio();
+    if (e.situacao === "recusada") return uiAlert(`Nenhuma nota foi emitida. ${e.motivo || ""}`);
+    if (e.situacao !== "emitida") return uiAlert(e.semNota ? "O governo ainda não tem nota deste pedido. Se você acabou de enviar, espere um pouco e verifique de novo." : "O governo ainda não respondeu. Não emita outra: use Verificar em alguns minutos.");
+    if (e.ambiente === "producao") return usarNotaEmitida(e);
+    const numero = (/<nNFSe>(\d+)</.exec(e.xml) || [])[1];
+    uiAlert(`Teste aprovado: o governo gerou a nota de teste ${numero || ""}, sem valor fiscal. Ela não entra no ERP.`);
+}
+
+// Nota real emitida: segue o mesmo caminho do XML solto na tela, e já lança
+async function usarNotaEmitida(e) {
+    if (xmlDaNota) limparNota();
+    await receberXml(new File([e.xml], `nota-${e.chave}.xml`, { type: "text/xml" }));
+    if (!xmlDaNota || xmlDaNota.dados.chave !== e.chave) return;
+    const os = new Set(e.pedido.osIds || []);
+    document.querySelectorAll("#emi-os input").forEach(c => { c.checked = os.has(c.value); });
+    if (elNota("hospital").value.trim()) await lancarNota();
+    else uiAlert(`Nota ${xmlDaNota.dados.numero} emitida. Escolha o hospital e toque em Lançar nota no ERP.`);
+}
+
+function lerPedido() {
+    const erro = m => { throw new Error(m); }, partes = partesDoEndereco(), valor = parseCurrencyBR(elNota("valor").value);
+    if (!elNota("hospital").value.trim()) erro("Escolha o hospital.");
+    if (!(valor > 0)) erro("Preencha o valor do serviço.");
+    if (soNumeros(elNota("cnpj").value).length !== 14) erro("Preencha o CNPJ do cliente.");
+    if (!elNota("tomador").value.trim()) erro("Preencha o nome que está no CNPJ.");
+    if (!partes.lgr || !partes.nro || !partes.bairro) erro("Escreva o endereço assim: rua, número, bairro.");
+    if (soNumeros(elNota("cep").value).length !== 8) erro("Preencha o CEP do cliente.");
+    if (!elNota("cidade-cliente").value) erro("Escolha a cidade do cliente.");
+    const local = codigoCidade(elNota("cidade").value);
+    if (!local) erro("Em \"Cidade onde o serviço foi feito\", escreva uma cidade do Amapá.");
+    const descricao = elNota("descricao").value.trim();
+    if (descricao.length < 15) erro("Escreva a descrição do serviço.");
+    if (descricao.length > EMISSAO.limite) erro("A descrição passou de 2.000 caracteres.");
+    return {
+        tomador: { cnpj: soNumeros(elNota("cnpj").value), nome: elNota("tomador").value.trim(), cep: soNumeros(elNota("cep").value), cMun: elNota("cidade-cliente").value, lgr: partes.lgr, nro: partes.nro, cpl: partes.cpl || "", bairro: partes.bairro },
+        cLocPrestacao: local, centavos: Math.round(valor * 100), descricao, osIds: osMarcadas().map(t => t.id)
+    };
+}
+
+let pedidoConferido = null;
+function conferirNota() {
+    const nota = lerPedido(), t = nota.tomador, caixa = elNota("resumo");
+    pedidoConferido = { acao: "emitir", id: crypto.randomUUID(), ambiente: envioNota.ambiente, nota };
+    caixa.innerHTML = "";
+    [["Tipo", NOME_AMBIENTE[envioNota.ambiente]], ["Cliente", `${t.nome}, CNPJ ${mostrarCnpj(t.cnpj)}`],
+        ["Endereço", `Rua: ${t.lgr} · Nº: ${t.nro}${t.cpl ? " · Complemento: " + t.cpl : ""} · Bairro: ${t.bairro} · CEP ${t.cep} · ${EMISSAO.municipios[t.cMun] || "código " + t.cMun}`],
+        ["Serviço feito em", EMISSAO.municipios[nota.cLocPrestacao]], ["Valor", formatCurrency(nota.centavos / 100)],
+        ["Impostos", "Padrão Nevixa: Simples, código 14.02.01, ISS não retido"], ["OS", nota.osIds.length ? osMarcadas().map(o => o.numero).join(", ") : "Nenhuma marcada"], ["Descrição", nota.descricao]]
+        .forEach(([n, v]) => { const d = document.createElement("div"), a = document.createElement("span"), b = document.createElement("strong"); a.textContent = n; b.textContent = v; d.append(a, b); caixa.appendChild(d); });
+    elNota("confirmar").textContent = envioNota.ambiente === "producao" ? `Emitir nota de ${formatCurrency(nota.centavos / 100)}` : "Emitir nota de teste";
+    elNota("conferencia").style.display = ""; elNota("conferencia").scrollIntoView({ block: "nearest" }); elNota("confirmar").focus({ preventScroll: true });
+}
+function fecharConferencia() { pedidoConferido = null; elNota("conferencia").style.display = "none"; }
+
+async function emitirNota() {
+    const p = pedidoConferido;
+    if (!p || !podeEmitir()) return;
+    elNota("confirmar").textContent = "Enviando ao governo..."; elNota("voltar").disabled = true;
+    try { fecharConferencia.manter = true; await resultadoDaNota(await chamarNota(p)); }
+    catch (e) { await carregarEnvio(); throw e; }
+    finally { fecharConferencia.manter = false; elNota("voltar").disabled = false; fecharConferencia(); }
+}
+
+const CAMPOS_NOTA = ["hospital", "cnpj", "tomador", "endereco", "cep", "cidade", "cidade-cliente", "valor", "garantia", "pagamento", "descricao"];
 function guardarRascunho() {
     if (xmlDaNota) return;
     try { localStorage.setItem(RASCUNHO_NOTA, JSON.stringify({ campos: Object.fromEntries(CAMPOS_NOTA.map(c => [c, elNota(c).value])), os: osMarcadas().map(t => t.id), textoMexido })); } catch (e) { /* sem espaço: só perde o rascunho */ }
@@ -190,7 +325,7 @@ function modoXml() {
 }
 
 function limparNota() {
-    xmlDaNota = null; textoMexido = false;
+    xmlDaNota = null; textoMexido = false; cidadeDoCliente(""); fecharConferencia();
     CAMPOS_NOTA.forEach(c => { elNota(c).value = ""; });
     elNota("garantia").value = "3";
     const comPagamento = notasPorXml().find(i => i.fiscal.pagamento);
@@ -214,6 +349,7 @@ function abrirEmissao() {
         elNota("origem").textContent = "Rascunho recuperado. Confira antes de emitir.";
     }
     openModal("modal-emitir");
+    envioNota = null; desenharEnvio(); carregarEnvio();
 }
 
 const notasComNumero = x => state.invoices.filter(i => numeroPuro(i.numeroNota) === x.numero && i.status !== "Cancelado");
@@ -320,6 +456,12 @@ document.addEventListener("DOMContentLoaded", () => {
     elNota("limpar").addEventListener("click", () => { localStorage.removeItem(RASCUNHO_NOTA); limparNota(); });
     elNota("xml").addEventListener("change", e => receberXml(e.target.files[0]));
     elNota("lancar").addEventListener("click", lancarNota);
+    elNota("enviar").addEventListener("click", e => comBotao(e.currentTarget, conferirNota));
+    elNota("confirmar").addEventListener("click", e => comBotao(e.currentTarget, emitirNota));
+    elNota("voltar").addEventListener("click", fecharConferencia);
+    elNota("cidade-cliente").addEventListener("change", guardarRascunho);
+    // Mudou algo depois de conferir: precisa conferir de novo
+    document.querySelector("#modal-emitir .modal-body").addEventListener("input", () => { if (pedidoConferido && !fecharConferencia.manter) fecharConferencia(); });
     const solta = elNota("solta");
     ["dragover", "dragleave", "drop"].forEach(ev => solta.addEventListener(ev, e => { e.preventDefault(); solta.classList.toggle("arrastando", ev === "dragover"); if (ev === "drop") receberXml(e.dataTransfer.files[0]); }));
 });
