@@ -137,7 +137,7 @@ function preencherTomador(t, cidade) {
     elNota("tomador").value = t && t.nome || "";
     elNota("endereco").value = t && t.endereco || "";
     elNota("cep").value = t && t.cep || "";
-    elNota("cidade").value = cidade || "";
+    cidadeDoServico(cidade, true);
     cidadeDoCliente(t && t.partes && t.partes.cMun || codigoCidade(cidade));
 }
 
@@ -184,7 +184,8 @@ async function buscarCliente() {
     elNota("endereco").value = [lgr, soNumeros(d.nro) || d.nro ? d.nro : "SN", d.cpl, d.bairro].filter(Boolean).join(", ");
     elNota("cep").value = soNumeros(d.cep).padStart(d.cep ? 8 : 0, "0").replace(/^(\d{5})(\d{3})$/, "$1-$2");
     cidadeDoCliente(/^[1-5]\d{6}$/.test(d.cMun) ? d.cMun : "");
-    if (!elNota("cidade").value.trim() && EMISSAO.municipios[d.cMun]) elNota("cidade").value = EMISSAO.municipios[d.cMun];
+    // Sugere a cidade do CNPJ, sem mexer no que a pessoa escolheu
+    if (!elNota("cidade").value || elNota("cidade").value === cidadeSugerida) { cidadeSugerida = EMISSAO.municipios[d.cMun] || ""; cidadeDoServico(cidadeSugerida); }
     const falta = [["o endereço", lgr], ["o bairro", d.bairro], ["o CEP", d.cep]].filter(x => !x[1]).map(x => x[0]);
     const inativo = d.situacao && semAcento(d.situacao) !== "ativa";
     aviso.classList.toggle("text-danger", !!(inativo || falta.length));
@@ -241,6 +242,16 @@ const codigoCidade = nome => {
     return Object.keys(EMISSAO.municipios).find(k => semAcento(EMISSAO.municipios[k]) === c) || "";
 };
 const NOME_AMBIENTE = { teste: "ambiente de testes, sem valor fiscal", producao: "nota real, com valor fiscal" };
+
+// Lista das cidades do Amapá. "manter" guarda uma cidade de fora, que só aparece ao ler o XML de uma nota pronta
+let cidadeSugerida = "";
+function cidadeDoServico(nome, manter) {
+    const s = elNota("cidade"), certa = EMISSAO.municipios[codigoCidade(nome)] || (manter && nome) || ""; s.innerHTML = "";
+    const op = (v, t) => { const o = document.createElement("option"); o.value = v; o.textContent = t; s.appendChild(o); };
+    op("", "Escolha"); Object.values(EMISSAO.municipios).forEach(c => op(c, c));
+    if (certa && ![...s.options].some(o => o.value === certa)) op(certa, certa);
+    s.value = certa;
+}
 
 function cidadeDoCliente(codigo) {
     const s = elNota("cidade-cliente"); s.innerHTML = "";
@@ -334,7 +345,7 @@ function lerPedido() {
     if (soNumeros(elNota("cep").value).length !== 8) erro("Preencha o CEP do cliente.");
     if (!elNota("cidade-cliente").value) erro("Escolha a cidade do cliente.");
     const local = codigoCidade(elNota("cidade").value);
-    if (!local) erro("Em \"Cidade onde o serviço foi feito\", escreva uma cidade do Amapá.");
+    if (!local) erro("Escolha a cidade onde o serviço foi feito.");
     const descricao = elNota("descricao").value.trim();
     if (descricao.length < 15) erro("Escreva a descrição do serviço.");
     if (descricao.length > EMISSAO.limite) erro("A descrição passou de 2.000 caracteres.");
@@ -376,7 +387,8 @@ function guardarRascunho() {
 
 function modoXml() {
     const x = xmlDaNota && xmlDaNota.dados, iguais = x ? notasComNumero(x) : [];
-    ["cnpj", "tomador", "endereco", "cep", "cidade", "valor", "pagamento", "descricao"].forEach(c => { elNota(c).readOnly = !!x; });
+    ["cnpj", "tomador", "endereco", "cep", "valor", "pagamento", "descricao"].forEach(c => { elNota(c).readOnly = !!x; });
+    elNota("cidade").disabled = !!x;
     document.getElementById("modal-emitir").classList.toggle("com-xml", !!x);
     elNota("lida").textContent = x ? `Nota ${x.numero} lida: ${formatCurrency(x.valor)}, emitida em ${formatDate(x.emissao)}.` + (iguais.length ? " Ela já está no ERP: vou só completar com o XML e as OS, sem mudar valor, status nem impostos." : "") : "";
     elNota("lancar").textContent = iguais.length ? "Completar nota no ERP" : "Lançar nota no ERP";
@@ -384,7 +396,7 @@ function modoXml() {
 }
 
 function limparNota() {
-    xmlDaNota = null; textoMexido = false; cidadeDoCliente(""); fecharConferencia();
+    xmlDaNota = null; textoMexido = false; cidadeSugerida = ""; cidadeDoCliente(""); cidadeDoServico(""); fecharConferencia();
     CAMPOS_NOTA.forEach(c => { elNota(c).value = ""; });
     elNota("garantia").value = "3";
     const comPagamento = notasPorXml().find(i => i.fiscal.pagamento);
@@ -404,6 +416,7 @@ function abrirEmissao() {
     let r = null; try { r = JSON.parse(localStorage.getItem(RASCUNHO_NOTA)); } catch (e) { /* rascunho estragado */ }
     if (r && r.campos && r.campos.hospital) {
         CAMPOS_NOTA.forEach(c => { elNota(c).value = r.campos[c] || ""; });
+        cidadeDoServico(r.campos.cidade);
         textoMexido = !!r.textoMexido; desenharOs(r.os || []); contarTexto();
         elNota("origem").textContent = "Rascunho recuperado. Confira antes de emitir.";
     }
@@ -510,7 +523,8 @@ document.addEventListener("DOMContentLoaded", () => {
     elNota("os").addEventListener("change", () => { refazerTexto(); guardarRascunho(); });
     ["garantia", "pagamento"].forEach(i => elNota(i).addEventListener("input", () => { refazerTexto(); guardarRascunho(); }));
     elNota("descricao").addEventListener("input", () => { textoMexido = true; contarTexto(); guardarRascunho(); });
-    ["cnpj", "tomador", "endereco", "cep", "cidade", "valor"].forEach(i => elNota(i).addEventListener("input", guardarRascunho));
+    ["cnpj", "tomador", "endereco", "cep", "valor"].forEach(i => elNota(i).addEventListener("input", guardarRascunho));
+    elNota("cidade").addEventListener("change", guardarRascunho);
     elNota("buscar").addEventListener("click", e => comBotao(e.currentTarget, buscarCliente));
     elNota("cnpj").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); if (!elNota("buscar").disabled) elNota("buscar").click(); } });
     elNota("cnpj").addEventListener("input", () => { elNota("busca-aviso").textContent = ""; });
