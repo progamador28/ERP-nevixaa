@@ -4,7 +4,7 @@
 // NFSE_AMBIENTE só emite com valor fiscal se for exatamente "producao". Sem isso, tudo vai para o ambiente de testes.
 const https = require("https");
 const forge = require("./_forge.min.js");
-const { NEVIXA, conferir, montar, assinar, compactar, abrir } = require("./_dps.js");
+const { NEVIXA, conferir, montar, assinar, compactar, abrir, MOTIVOS, textoDoMotivo, montarCancelamento } = require("./_dps.js");
 
 const SUPABASE = process.env.NFSE_SUPABASE_URL || "https://lwfjnmudtlybnnfgtgag.supabase.co";
 const ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imx3ZmpubXVkdGx5Ym5uZmd0Z2FnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI5NTAzNTIsImV4cCI6MjA5ODUyNjM1Mn0.plYp6N1-gQDk3O8mY6IbGcyVyCby0oCg9rGtodD6WK4"; // a mesma chave pública da tela
@@ -108,6 +108,70 @@ async function enviar(token, e) {
     return await procurar(token, e) || e;
 }
 
+// ---------- cancelamento
+// Procura, em qualquer parte da resposta, o evento de cancelamento desta nota e devolve o XML dele
+function eventoDe(d, chave) {
+    let achado = "";
+    const olhar = (v, nivel) => {
+        if (achado || nivel > 6 || v == null) return;
+        if (typeof v === "object") return Object.values(v).forEach(x => olhar(x, nivel + 1));
+        if (typeof v !== "string" || v.length < 200) return;
+        let xml = v; if (!v.startsWith("<")) { try { xml = abrir(v); } catch (e) { return; } }
+        if (xml.includes(`<chNFSe>${chave}</chNFSe>`) && /<(e101101|e105102|e105104|e305101)[ >]/.test(xml) && /<infEvento[ >]/.test(xml)) achado = xml;
+    };
+    olhar(d, 0);
+    return achado;
+}
+
+// Devolve o XML do evento, false (o governo diz que não há) ou null (não deu para saber)
+async function procurarCancelamento(chave) {
+    let semEvento = false;
+    for (const caminho of ["/eventos/101101/1", "/eventos"]) {
+        try {
+            const r = await governo("GET", `/nfse/${chave}${caminho}`), xml = r.status === 200 && eventoDe(r.dados, chave);
+            if (xml) return xml;
+            if (r.status === 404 && r.dados) semEvento = true;
+        } catch (x) { if (x.usuario) throw x; console.error("consulta evento", x.code || x.message); return null; }
+    }
+    return semEvento ? false : null;
+}
+
+const DICAS = { E0822: "O prazo da prefeitura para cancelar já passou.", E0823: "O valor passa do limite que a prefeitura deixa cancelar direto.", E0824: "A prefeitura não deixa cancelar direto nota sem cliente identificado." };
+async function cancelar(token, p, ambiente) {
+    const chave = String(p.chave || ""), so = p.acao === "verificar-cancelamento";
+    if (p.ambiente !== ambiente) throw falha(409, "O ambiente mudou. Feche e abra a tela de novo.");
+    if (!/^[0-9A-Z]{50}$/.test(chave) || !chave.includes(NEVIXA.cnpj)) throw falha(400, "A chave desta nota não é da Nevixa.");
+    const codigo = so ? "9" : String(p.codigo || ""), texto = so ? "Cancelada fora do ERP" : textoDoMotivo(p.texto);
+    if (!Object.hasOwn(MOTIVOS, codigo)) throw falha(400, "Escolha o motivo do cancelamento.");
+    if (texto.length < 15 || texto.length > 255) throw falha(400, "Explique o motivo com 15 a 255 letras.");
+    const c = certificado(), confirmar = xml => banco(token, "nfse_cancelar_gravar", { p_chave: chave, p_situacao: "cancelada", p_campos: { evento_xml: xml } });
+    const aberto = (await banco(token, "nfse_cancelamentos", { p_ambiente: ambiente })).find(x => x.chave === chave);
+    if (aberto && aberto.situacao === "cancelada") return aberto;
+    const reservar = xml => banco(token, "nfse_cancelar", { p_chave: chave, p_ambiente: ambiente, p_codigo: codigo, p_texto: texto, p_xml: xml });
+
+    let evento = await procurarCancelamento(chave);
+    if (evento) { if (!aberto) await reservar(null); return confirmar(evento); }
+    if (so) return { chave, situacao: aberto ? aberto.situacao : "", semCancelamento: evento === false };
+    if (evento === null && aberto) throw falha(503, "O governo não respondeu agora. Tente de novo em alguns minutos.");
+
+    const xml = assinar(montarCancelamento({ chave, codigo, texto }, { ambiente }), c), e = await reservar(xml);
+    if (e.situacao === "cancelada") return e;
+    let r = null;
+    try { r = await governo("POST", `/nfse/${chave}/eventos`, { pedidoRegistroEventoXmlGZipB64: compactar(xml) }); }
+    catch (x) { if (x.usuario) throw x; console.error("cancelamento", x.code || x.message); }
+    evento = r && [200, 201].includes(r.status) ? eventoDe(r.dados, chave) : "";
+    if (evento) return confirmar(evento);
+    const erros = r ? errosDe(r.dados) : [];
+    evento = await procurarCancelamento(chave);
+    if (evento) return confirmar(evento);
+    // Só vira recusa quando o governo respondeu com um motivo claro
+    if (r && [400, 422].includes(r.status) && erros.length)
+        return banco(token, "nfse_cancelar_gravar", { p_chave: chave, p_situacao: "recusada", p_campos: { resposta: erros.map(x => `${x.codigo}: ${DICAS[x.codigo] ? DICAS[x.codigo] + " Peça a análise no site do governo." : x.texto}`).join(" | ") } });
+    console.error("resposta cancelamento", r && r.status, erros.map(x => x.codigo).join());
+    return e;
+}
+const cancelamentoParaTela = c => ({ chave: c.chave, situacao: c.situacao, codigo: c.codigo, texto: c.texto, resposta: c.resposta, em: c.atualizado_em, semCancelamento: c.semCancelamento });
+
 const paraTela = e => ({ id: e.id, ambiente: e.ambiente, situacao: e.situacao, numeroPedido: e.numero, chave: e.chave, xml: e.nfse_xml, motivo: e.motivo, criadoEm: e.criado_em, pedido: e.pedido });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -118,10 +182,13 @@ async function tratar(req) {
     const lista = await banco(token, "nfse_listar", { p_ambiente: ambiente }); // também confere quem é o usuário
 
     if (p.acao === "situacao") {
-        const base = { ambiente, emissoes: lista.map(paraTela) };
+        let cancelamentos = null; // null: o banco ainda não tem o 12_cancelamento.sql, e a tela esconde o botão
+        try { cancelamentos = (await banco(token, "nfse_cancelamentos", { p_ambiente: ambiente })).map(cancelamentoParaTela); } catch (e) { if (e.status === 401 || e.status === 503) throw e; }
+        const base = { ambiente, emissoes: lista.map(paraTela), cancelamentos };
         try { return { ...base, pronto: true, validade: certificado().fim.toISOString().slice(0, 10) }; }
         catch (e) { if (!e.usuario) throw e; return { ...base, pronto: false, motivo: e.message }; }
     }
+    if (p.acao === "cancelar" || p.acao === "verificar-cancelamento") return cancelamentoParaTela(await cancelar(token, p, ambiente));
     if (!UUID.test(p.id || "")) throw falha(400, "Pedido incompleto.");
 
     if (p.acao === "emitir") {

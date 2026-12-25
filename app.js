@@ -2921,6 +2921,7 @@ function updateInvoiceDetailsModal(invoiceId) {
         btnXml.style.display = xmlUrl ? "inline-block" : "none";
         if (xmlUrl) btnXml.href = xmlUrl;
     }
+    if (typeof mostrarBotoesFiscais === "function") mostrarBotoesFiscais(inv); // emissao.js
 }
 
 // Régua de cobrança preventiva simulada (Melhoria 13)

@@ -57,14 +57,25 @@ function montar(n, { ambiente, numero, quando = Date.now() - 60000 }) {
 }
 
 // O XML já nasce na forma canônica (sem espaços nem comentários), então o resumo é calculado direto sobre o texto.
-function assinar({ id, corpo }, { chavePem, certBase64 }) {
-    const resumo = crypto.createHash("sha256").update(`<infDPS xmlns="${NS}" Id="${id}">${corpo}</infDPS>`, "utf8").digest("base64");
+function assinar({ id, corpo, raiz = "DPS", grupo = "infDPS" }, { chavePem, certBase64 }) {
+    const resumo = crypto.createHash("sha256").update(`<${grupo} xmlns="${NS}" Id="${id}">${corpo}</${grupo}>`, "utf8").digest("base64");
     const info = `<CanonicalizationMethod Algorithm="${C14N}"></CanonicalizationMethod><SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"></SignatureMethod><Reference URI="#${id}"><Transforms><Transform Algorithm="${DS}enveloped-signature"></Transform><Transform Algorithm="${C14N}"></Transform></Transforms><DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"></DigestMethod><DigestValue>${resumo}</DigestValue></Reference>`;
     const assinatura = crypto.createSign("RSA-SHA256").update(`<SignedInfo xmlns="${DS}">${info}</SignedInfo>`, "utf8").sign(chavePem, "base64");
-    return `<?xml version="1.0" encoding="utf-8"?><DPS versao="1.02" xmlns="${NS}"><infDPS Id="${id}">${corpo}</infDPS><Signature xmlns="${DS}"><SignedInfo>${info}</SignedInfo><SignatureValue>${assinatura}</SignatureValue><KeyInfo><X509Data><X509Certificate>${certBase64}</X509Certificate></X509Data></KeyInfo></Signature></DPS>`;
+    return `<?xml version="1.0" encoding="utf-8"?><${raiz} versao="1.02" xmlns="${NS}"><${grupo} Id="${id}">${corpo}</${grupo}><Signature xmlns="${DS}"><SignedInfo>${info}</SignedInfo><SignatureValue>${assinatura}</SignatureValue><KeyInfo><X509Data><X509Certificate>${certBase64}</X509Certificate></X509Data></KeyInfo></Signature></${raiz}>`;
+}
+
+// Pedido de cancelamento (evento 101101). O motivo só aceita letras do alfabeto latino comum, de 15 a 255 caracteres
+const MOTIVOS = { 1: "Erro na Emissão", 2: "Serviço não Prestado", 9: "Outros" };
+const textoDoMotivo = v => limpo(limpo(v).replace(/[\u201c\u201d]/g, '"').replace(/[\u2018\u2019]/g, "'").replace(/[\u2013\u2014]/g, "-").replace(/[^ -~\u00a1-\u00ff]/g, ""));
+function montarCancelamento({ chave, codigo, texto }, { ambiente, quando = Date.now() - 60000 }) {
+    return {
+        id: `PRE${chave}101101`, raiz: "pedRegEvento", grupo: "infPedReg",
+        corpo: tag("tpAmb", ambiente === "producao" ? 1 : 2) + tag("verAplic", "NevixaERP_1.0") + tag("dhEvento", agoraBrasilia(quando)) + tag("CNPJAutor", NEVIXA.cnpj) + tag("chNFSe", chave)
+            + tag("e101101", tag("xDesc", "Cancelamento de NFS-e") + tag("cMotivo", codigo) + tag("xMotivo", esc(texto)))
+    };
 }
 
 const compactar = xml => zlib.gzipSync(Buffer.from(xml, "utf8")).toString("base64");
 const abrir = b64 => zlib.gunzipSync(Buffer.from(b64, "base64"), { maxOutputLength: 5e6 }).toString("utf8").replace(/^\ufeff/, "");
 
-module.exports = { NEVIXA, conferir, montar, assinar, compactar, abrir, cnpjValido };
+module.exports = { NEVIXA, conferir, montar, assinar, compactar, abrir, cnpjValido, MOTIVOS, textoDoMotivo, montarCancelamento };

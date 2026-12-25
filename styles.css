@@ -3172,6 +3172,9 @@ body.light-mode .emi-passo span { color: #fff; }
 .emi-solta { border: 2px dashed var(--color-border); border-radius: var(--radius-md); padding: 20px; justify-content: center; cursor: pointer; font-size: 0.9rem; }
 .emi-solta:hover, .emi-solta.arrastando, .emi-arquivo:focus-visible + .emi-lida { border-color: var(--color-primary); }
 .emi-pendentes:empty { display: none; }
+.emi-testes > div { border-color: var(--color-border); }
+.btn-cancelar { color: #ef4444; border-color: #ef4444; }
+.emi-link { background: none; border: 0; padding: 4px 0; color: var(--color-primary); text-decoration: underline; cursor: pointer; font: inherit; }
 #emi-envio .emi-passo { margin-top: 22px; }
 .emi-pendentes > div { border: 1px solid #f59e0b; border-radius: var(--radius-md); padding: 12px 14px; margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; }
 .emi-pendentes p { flex-basis: 100%; font-size: 0.88rem; margin: 0; }
@@ -3191,3 +3194,8 @@ body.light-mode .emi-passo span { color: #fff; }
     .emi-codigos { grid-template-columns: 1fr; }
     .form-group .emi-marca { padding-top: 0; }
 }
+.btn-danger { background: #dc2626; color: #fff; }
+.btn-danger:disabled { opacity: 0.5; cursor: not-allowed; }
+#modal-cancelar-nota { z-index: 10001; }
+#modal-cancelar-nota .emi-pe { flex-wrap: wrap; }
+#modal-cancelar-nota .emi-pe .btn { white-space: nowrap; flex: 1 1 auto; justify-content: center; }

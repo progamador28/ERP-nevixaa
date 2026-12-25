@@ -27,7 +27,7 @@
     <!-- html2pdf.js -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
     <!-- Folha de estilos customizada -->
-    <link rel="stylesheet" href="styles.css?v=3.1">
+    <link rel="stylesheet" href="styles.css?v=3.2">
     <script src="logo_b64.js"></script>
 </head>
 <body>
@@ -1555,6 +1555,26 @@
         </div>
     </div>
 
+    <!-- MODAL: CANCELAR NOTA NO GOVERNO (emissao.js) -->
+    <div class="modal-overlay" id="modal-cancelar-nota">
+        <div class="modal-content" style="max-width: 560px;">
+            <div class="modal-header">
+                <h3>Cancelar nota no governo</h3>
+                <button class="modal-close" data-close-modal="modal-cancelar-nota" aria-label="Fechar">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p id="can-ambiente" class="emi-dica"></p>
+                <div id="can-resumo" class="emi-resumo"></div>
+                <div id="can-aviso" class="emi-avisos" style="margin: 14px 0"></div>
+                <div class="form-group"><label for="can-codigo">Motivo</label><select id="can-codigo" class="form-control"><option value="">Escolha</option><option value="1">Erro na emissão</option><option value="2">Serviço não prestado</option><option value="9">Outro</option></select></div>
+                <div class="form-group"><label for="can-texto">Explique o motivo</label><textarea id="can-texto" class="form-control" rows="3" maxlength="255" placeholder="Exemplo: valor do serviço digitado errado"></textarea><small id="can-conta" class="emi-dica"></small></div>
+                <div class="form-group"><label for="can-numero" id="can-numero-rotulo">Digite o número da nota para confirmar</label><input id="can-numero" class="form-control" inputmode="numeric" autocomplete="off"></div>
+                <div class="emi-pe"><button type="button" class="btn btn-outline" data-close-modal="modal-cancelar-nota">Não cancelar</button><button type="button" id="can-enviar" class="btn btn-danger" disabled>Cancelar nota</button></div>
+                <p class="emi-dica" style="margin-top: 16px">Já cancelou no site do governo? <button type="button" id="can-verificar" class="emi-link">Conferir e marcar no ERP</button></p>
+            </div>
+        </div>
+    </div>
+
     <!-- MODAL: EMITIR NOTA DE SERVIÇO (emissao.js) -->
     <div id="modal-emitir" class="modal-overlay">
         <div class="modal-content modal-large">
@@ -1598,6 +1618,7 @@
                 <div id="emi-avisos" class="emi-avisos" role="status"></div>
 
                 <div id="emi-pendentes" class="emi-pendentes" role="status"></div>
+                <details id="emi-testes" class="emi-detalhe" style="display:none"><summary>Notas de teste já emitidas</summary><div id="emi-testes-lista" class="emi-pendentes emi-testes"></div></details>
                 <div id="emi-envio" class="so-preparo" style="display:none">
                     <h4 class="emi-passo"><span>2</span> Emita pelo ERP</h4>
                     <p id="emi-ambiente" class="emi-dica"></p>
@@ -1875,6 +1896,8 @@
                 <div>
                     <a id="btn-ver-pdf-nota" href="#" target="_blank" class="btn btn-secondary" style="display:none; padding:6px 12px; font-size:0.85rem;"><i class="fa-solid fa-file-pdf"></i> Visualizar Anexo</a>
                     <a id="btn-ver-xml-nota" href="#" target="_blank" rel="noopener" class="btn btn-secondary" style="display:none; padding:6px 12px; font-size:0.85rem;"><i class="fa-solid fa-file-code"></i> XML da nota</a>
+                    <button type="button" id="btn-pdf-nota" class="btn btn-secondary" style="display:none; padding:6px 12px; font-size:0.85rem;"><i class="fa-solid fa-file-pdf"></i> PDF da nota</button>
+                    <button type="button" id="btn-cancelar-nota" class="btn btn-outline btn-cancelar" style="display:none; padding:6px 12px; font-size:0.85rem;"><i class="fa-solid fa-ban"></i> Cancelar nota</button>
                 </div>
                 <div class="d-flex gap-2">
                     <button class="btn btn-outline" data-close-modal="modal-detalhes-nota">Fechar Detalhes</button>
@@ -3089,7 +3112,8 @@
     <!-- Script principal de lógica do aplicativo -->
     <script src="aplicativo.js?v=1.1"></script>
     <script src="app.js?v=3.3"></script>
-    <script src="emissao.js?v=1.3"></script>
+    <script src="danfse.js?v=1.0"></script>
+    <script src="emissao.js?v=1.4"></script>
     <!-- SweetAlert2 -->
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 </body>

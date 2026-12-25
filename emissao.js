@@ -295,7 +295,8 @@ function desenharEnvio() {
     elNota("validade").textContent = dias <= 30 ? `O certificado A1 vence em ${formatDate(v.validade)}. Renove antes disso.` : "";
     pendentes.innerHTML = "";
     const lancadas = new Set(state.invoices.map(i => i.fiscal && i.fiscal.chave).filter(Boolean));
-    (v ? v.emissoes : []).filter(e => e.situacao !== "emitida" || (e.ambiente === "producao" && !lancadas.has(e.chave))).forEach(e => {
+    const canceladas = new Map(((v && v.cancelamentos) || []).map(c => [c.chave, c]));
+    (v ? v.emissoes : []).filter(e => e.situacao !== "emitida" || (e.ambiente === "producao" && !lancadas.has(e.chave) && (canceladas.get(e.chave) || {}).situacao !== "cancelada")).forEach(e => {
         const linha = document.createElement("div"), texto = document.createElement("p"), quem = `${e.pedido.tomador.nome}, ${formatCurrency(e.pedido.centavos / 100)}`;
         const botao = (nome, acao) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn btn-outline btn-sm"; b.textContent = nome; b.addEventListener("click", () => comBotao(b, acao)); linha.appendChild(b); };
         linha.appendChild(texto);
@@ -308,6 +309,100 @@ function desenharEnvio() {
         }
         pendentes.appendChild(linha);
     });
+    // Cancelamento sem resposta, ou confirmado pelo governo e ainda não marcado no ERP
+    canceladas.forEach(c => {
+        const inv = state.invoices.find(i => i.fiscal && i.fiscal.chave === c.chave);
+        if (v.ambiente !== "producao" || !inv || (c.situacao === "cancelada" && inv.fiscal.cancelada)) return;
+        const linha = document.createElement("div"), texto = document.createElement("p"), b = document.createElement("button");
+        texto.textContent = c.situacao === "cancelada" ? `A nota ${inv.numeroNota} foi cancelada no governo e ainda não está marcada no ERP.` : `Cancelamento da nota ${inv.numeroNota} sem resposta do governo.`;
+        b.type = "button"; b.className = "btn btn-outline btn-sm"; b.textContent = c.situacao === "cancelada" ? "Marcar no ERP" : "Verificar";
+        b.addEventListener("click", () => comBotao(b, async () => resultadoDoCancelamento(c.situacao === "cancelada" ? c : await chamarNota({ acao: "verificar-cancelamento", ambiente: v.ambiente, chave: c.chave }), inv)));
+        linha.append(texto, b); pendentes.appendChild(linha);
+    });
+    const testes = v && v.ambiente === "teste" ? v.emissoes.filter(e => e.situacao === "emitida" && e.xml).slice(0, 3) : [];
+    elNota("testes").style.display = testes.length ? "" : "none"; elNota("testes-lista").innerHTML = "";
+    testes.forEach(e => {
+        const linha = document.createElement("div"), texto = document.createElement("p"), c = canceladas.get(e.chave), fim = c && c.situacao === "cancelada", n = numeroDoXml(e.xml);
+        texto.textContent = `Nota de teste ${n}: ${e.pedido.tomador.nome}, ${formatCurrency(e.pedido.centavos / 100)}${fim ? ". Cancelada." : c ? ". Cancelamento sem resposta." : ""}`; linha.appendChild(texto);
+        const botao = (nome, acao) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn btn-outline btn-sm"; b.textContent = nome; b.addEventListener("click", () => comBotao(b, acao)); linha.appendChild(b); };
+        botao("PDF", async () => { DANFSE.baixar(e.xml, { situacao: fim ? "CANCELADA" : "", cidades: EMISSAO.municipios }); });
+        if (!fim && v.cancelamentos) botao("Testar cancelamento", async () => abrirCancelamento({ chave: e.chave, numero: n, cliente: e.pedido.tomador.nome, valor: e.pedido.centavos / 100, teste: true }));
+        elNota("testes-lista").appendChild(linha);
+    });
+}
+const numeroDoXml = xml => (/<nNFSe>(\d+)</.exec(xml) || [])[1] || "";
+
+// ---------- PDF e cancelamento, a partir dos detalhes da nota
+let notaAberta = null, notaCancelando = null;
+function mostrarBotoesFiscais(inv) {
+    const f = inv.fiscal || {}, pdf = document.getElementById("btn-pdf-nota"), can = document.getElementById("btn-cancelar-nota");
+    notaAberta = inv.id;
+    pdf.style.display = f.xmlUrl ? "inline-block" : "none";
+    can.style.display = f.chave && !f.cancelada && podeEmitir() ? "inline-block" : "none";
+}
+
+async function baixarPdfDaNota() {
+    const inv = state.invoices.find(i => i.id === notaAberta);
+    if (!inv || !inv.fiscal || !inv.fiscal.xmlUrl) return;
+    let xml;
+    try { const r = await fetch(inv.fiscal.xmlUrl); if (!r.ok) throw 0; xml = await r.text(); }
+    catch (e) { throw new Error("Não consegui abrir o XML guardado desta nota. Confira a internet e tente de novo."); }
+    if (!xml.includes(`"NFS${inv.fiscal.chave}"`)) throw new Error("O XML guardado não é o desta nota.");
+    DANFSE.baixar(xml, { situacao: inv.fiscal.cancelada ? "CANCELADA" : "", cidades: EMISSAO.municipios });
+}
+
+async function pedirCancelamento() {
+    const inv = state.invoices.find(i => i.id === notaAberta);
+    if (!inv || !inv.fiscal || !podeEmitir()) return;
+    envioNota = await chamarNota({ acao: "situacao" });
+    if (!envioNota.pronto) throw new Error("O cancelamento pelo ERP precisa do certificado. " + (envioNota.motivo || ""));
+    if (!envioNota.cancelamentos) throw new Error("O cancelamento pelo ERP ainda não foi ativado no banco. Cancele no site do governo.");
+    if (envioNota.ambiente !== "producao") throw new Error("O ERP está no modo de teste e não cancela notas reais. Cancele esta nota no site do governo.");
+    abrirCancelamento({ id: inv.id, chave: inv.fiscal.chave, numero: numeroPuro(inv.numeroNota), cliente: inv.cliente, valor: inv.valorTotal, recebida: inv.status === "Recebido" });
+}
+
+const elCan = id => document.getElementById("can-" + id);
+function abrirCancelamento(n) {
+    notaCancelando = n;
+    elCan("ambiente").textContent = n.teste ? "Modo de teste: esta nota não tem valor fiscal." : "";
+    elCan("resumo").innerHTML = ""; elCan("aviso").innerHTML = "";
+    [["Nota", n.numero], ["Cliente", n.cliente], ["Valor", formatCurrency(n.valor)]].forEach(([a, b]) => { const d = document.createElement("div"), s = document.createElement("span"), t = document.createElement("strong"); s.textContent = a; t.textContent = b; d.append(s, t); elCan("resumo").appendChild(d); });
+    ["O cancelamento não pode ser desfeito. Para cobrar o serviço, será preciso emitir outra nota.", ...(n.teste ? [] : ["Se o cliente já recebeu esta nota, avise antes de cancelar."]), ...(n.recebida ? ["Esta nota está como recebida. Confira com o contador se há valor a devolver."] : [])].forEach(t => { const p = document.createElement("p"); p.textContent = t; elCan("aviso").appendChild(p); });
+    elCan("codigo").value = ""; elCan("texto").value = ""; elCan("numero").value = ""; elCan("numero-rotulo").textContent = `Digite ${n.numero} para confirmar`;
+    elCan("enviar").textContent = n.teste ? "Cancelar nota de teste" : `Cancelar nota ${n.numero}`;
+    conferirCancelamento(); openModal("modal-cancelar-nota");
+}
+
+function conferirCancelamento() {
+    const t = elCan("texto").value.trim().length;
+    elCan("conta").textContent = t < 15 ? `Faltam ${15 - t} letras.` : `${t} de 255.`;
+    elCan("enviar").disabled = !notaCancelando || !elCan("codigo").value || t < 15 || numeroPuro(elCan("numero").value) !== notaCancelando.numero;
+}
+
+async function enviarCancelamento(acao) {
+    const n = notaCancelando;
+    if (!n || !podeEmitir()) return;
+    const inv = n.id && state.invoices.find(i => i.id === n.id), nome = elCan("enviar").textContent;
+    if (acao === "cancelar") elCan("enviar").textContent = "Enviando ao governo...";
+    try { await resultadoDoCancelamento(await chamarNota({ acao, ambiente: envioNota.ambiente, chave: n.chave, codigo: elCan("codigo").value, texto: elCan("texto").value.trim() }), inv); }
+    catch (e) { throw e.semResposta ? new Error("Fiquei sem resposta. A nota pode ter sido cancelada: use Conferir e marcar no ERP em alguns minutos.") : e; }
+    finally { elCan("enviar").textContent = nome; }
+}
+
+async function resultadoDoCancelamento(c, inv) {
+    if (c.situacao === "recusada") return uiAlert(`O governo não cancelou a nota. ${c.resposta || ""}`);
+    if (c.situacao !== "cancelada") return uiAlert(c.semCancelamento ? "O governo diz que esta nota não está cancelada." : "O governo ainda não respondeu. Use Conferir e marcar no ERP em alguns minutos.");
+    if (envioNota && envioNota.cancelamentos) envioNota.cancelamentos = [c, ...envioNota.cancelamentos.filter(x => x.chave !== c.chave)];
+    if (inv) {
+        inv.status = "Cancelado"; inv.calcularImpostos = false;
+        inv.fiscal = { ...inv.fiscal, cancelada: { em: c.em, codigo: c.codigo, motivo: c.texto } };
+        // Nota cancelada não gera imposto. O que já foi pago continua no caixa, para o contador compensar
+        state.transactions = state.transactions.filter(t => !(t.notaFiscalId === inv.id && t.isImpostoAuto === true && t.status === "Pendente"));
+        addAuditLog("Nota Fiscal Cancelada", `Nota ${inv.numeroNota} cancelada no governo: ${c.texto}`);
+        await saveStateToLocalStorage(); renderApp(); updateInvoiceDetailsModal(inv.id);
+    }
+    closeModal("modal-cancelar-nota"); desenharEnvio();
+    uiAlert(inv ? `Nota ${inv.numeroNota} cancelada no governo e no ERP. As OS dela ficaram livres para outra nota.` : "Teste aprovado: o governo cancelou a nota de teste.");
 }
 
 async function comBotao(b, acao) { b.disabled = true; try { await acao(); } catch (e) { uiAlert(e.message || "Não foi possível concluir."); } finally { b.disabled = false; } }
@@ -519,6 +614,11 @@ document.addEventListener("DOMContentLoaded", () => {
     cn.textContent = "Informações complementares (etapa Serviço)"; cn.appendChild(botaoCopiar(() => EMISSAO.complemento)); ct.textContent = EMISSAO.complemento; c.className = "larga"; c.append(cn, ct); elNota("codigos").appendChild(c);
 
     document.getElementById("btn-emitir-nota").addEventListener("click", abrirEmissao);
+    document.getElementById("btn-pdf-nota").addEventListener("click", e => comBotao(e.currentTarget, baixarPdfDaNota));
+    document.getElementById("btn-cancelar-nota").addEventListener("click", e => comBotao(e.currentTarget, pedirCancelamento));
+    ["codigo", "texto", "numero"].forEach(i => elCan(i).addEventListener("input", conferirCancelamento));
+    elCan("enviar").addEventListener("click", e => comBotao(e.currentTarget, () => enviarCancelamento("cancelar")).then(conferirCancelamento));
+    elCan("verificar").addEventListener("click", e => comBotao(e.currentTarget, () => enviarCancelamento("verificar-cancelamento")));
     elNota("hospital").addEventListener("change", () => { trocarHospital(); guardarRascunho(); });
     elNota("os").addEventListener("change", () => { refazerTexto(); guardarRascunho(); });
     ["garantia", "pagamento"].forEach(i => elNota(i).addEventListener("input", () => { refazerTexto(); guardarRascunho(); }));
