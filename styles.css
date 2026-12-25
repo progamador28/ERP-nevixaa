@@ -3154,6 +3154,9 @@ body.light-mode .emi-passo span { color: #fff; }
 .emi-os-item input, .emi-marca input { width: 20px; height: 20px; flex: none; }
 .emi-os-item small { display: block; color: var(--color-text-muted); font-weight: 400; margin-top: 2px; }
 .form-group .emi-marca { text-transform: none; letter-spacing: 0; font-size: 0.9rem; height: 100%; padding-top: 20px; color: var(--color-text-main); }
+.emi-busca { display: flex; gap: 8px; }
+.emi-busca input { flex: 1; min-width: 0; }
+.emi-busca .btn { flex: none; white-space: nowrap; }
 .emi-copiar { background: none; border: 0; color: var(--color-primary); cursor: pointer; padding: 4px 8px; margin: -4px 0; font-size: 0.95rem; }
 .emi-dica { font-size: 0.8rem; color: var(--color-text-muted); margin-bottom: 12px; }
 .emi-dica:empty, .emi-lida:empty { display: none; }

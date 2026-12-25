@@ -27,7 +27,7 @@
     <!-- html2pdf.js -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
     <!-- Folha de estilos customizada -->
-    <link rel="stylesheet" href="styles.css?v=3.0">
+    <link rel="stylesheet" href="styles.css?v=3.1">
     <script src="logo_b64.js"></script>
 </head>
 <body>
@@ -1579,9 +1579,10 @@
                 </div>
                 <p id="emi-origem" class="emi-dica"></p>
                 <div class="form-row emi-linha">
-                    <div class="form-group col-6"><label for="emi-cnpj" data-copiar>CNPJ do cliente</label><input type="text" id="emi-cnpj" inputmode="numeric" autocomplete="off"></div>
+                    <div class="form-group col-6"><label for="emi-cnpj" data-copiar>CNPJ do cliente</label><div class="emi-busca"><input type="text" id="emi-cnpj" inputmode="numeric" autocomplete="off"><button type="button" id="emi-buscar" class="btn btn-outline so-preparo"><i class="fa-solid fa-magnifying-glass"></i> Buscar</button></div></div>
                     <div class="form-group col-6"><label for="emi-tomador" data-copiar>Nome no CNPJ</label><input type="text" id="emi-tomador" autocomplete="off"></div>
                 </div>
+                <p id="emi-busca-aviso" class="emi-dica so-preparo" role="status"></p>
                 <div class="form-group"><label for="emi-endereco" data-copiar>Endereço</label><input type="text" id="emi-endereco" autocomplete="off" placeholder="Rua, número, bairro"></div>
                 <div class="form-row emi-linha">
                     <div class="form-group col-6"><label for="emi-cep" data-copiar>CEP</label><input type="text" id="emi-cep" inputmode="numeric" autocomplete="off"></div>

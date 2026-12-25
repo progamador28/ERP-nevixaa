@@ -141,7 +141,60 @@ function preencherTomador(t, cidade) {
     cidadeDoCliente(t && t.partes && t.partes.cMun || codigoCidade(cidade));
 }
 
+// ---------- busca do cliente pelo CNPJ: cópias públicas do cadastro da Receita. Só o CNPJ sai do ERP
+const cnpjValido = v => {
+    const n = soNumeros(v); if (!/^\d{14}$/.test(n) || /^(\d)\1+$/.test(n)) return false;
+    const dv = t => { let p = t - 7, s = 0; for (let i = 0; i < t; i++) { s += n[i] * p--; if (p < 2) p = 9; } s %= 11; return s < 2 ? 0 : 11 - s; };
+    return dv(12) === +n[12] && dv(13) === +n[13];
+};
+const CONSULTAS_CNPJ = [
+    ["https://brasilapi.com.br/api/cnpj/v1/", d => ({ cnpj: d.cnpj, nome: d.razao_social, tipo: d.descricao_tipo_de_logradouro, lgr: d.logradouro, nro: d.numero, cpl: d.complemento, bairro: d.bairro, cep: d.cep, cMun: d.codigo_municipio_ibge, cidade: d.municipio, uf: d.uf, situacao: d.descricao_situacao_cadastral })],
+    ["https://publica.cnpj.ws/cnpj/", d => { const e = d.estabelecimento || {}, c = e.cidade || {}; return { cnpj: e.cnpj, nome: d.razao_social, tipo: e.tipo_logradouro, lgr: e.logradouro, nro: e.numero, cpl: e.complemento, bairro: e.bairro, cep: e.cep, cMun: c.ibge_id, cidade: c.nome, uf: (e.estado || {}).sigla, situacao: e.situacao_cadastral }; }]
+];
+
+async function consultarCnpj(cnpj) {
+    let inexistente = false;
+    for (const [url, ler] of CONSULTAS_CNPJ) {
+        try {
+            const r = await fetch(url + cnpj, { signal: AbortSignal.timeout(8000), credentials: "omit", referrerPolicy: "no-referrer" });
+            if (r.status === 404) { inexistente = true; continue; }
+            if (!r.ok) continue;
+            const d = ler(await r.json());
+            // A vírgula separa as partes do endereço na tela: não pode sobrar dentro de uma delas
+            Object.keys(d).forEach(k => { d[k] = String(d[k] == null ? "" : d[k]).replace(/[\s,]+/g, " ").trim(); });
+            if (soNumeros(d.cnpj).padStart(14, "0") === cnpj && d.nome) return d;
+        } catch (e) { /* tenta a próxima */ }
+    }
+    throw new Error(inexistente ? "Não achei este CNPJ no cadastro da Receita. Confira os números." : "A consulta de CNPJ não respondeu. Tente de novo em um minuto ou preencha à mão.");
+}
+
+async function buscarCliente() {
+    const cnpj = soNumeros(elNota("cnpj").value), hospital = elNota("hospital").value, aviso = elNota("busca-aviso"); if (fecharConferencia.manter) return;
+    aviso.classList.remove("text-danger");
+    if (!cnpjValido(cnpj)) { aviso.textContent = ""; throw new Error("Este CNPJ não é válido. Confira os números."); }
+    if (typeof semInternet !== "undefined" && semInternet) throw new Error("Sem internet. Tente de novo quando a conexão voltar.");
+    aviso.textContent = "Buscando na Receita...";
+    let d;
+    try { d = await consultarCnpj(cnpj); } catch (e) { aviso.textContent = ""; throw e; }
+    // Trocou o cliente ou soltou um XML enquanto buscava: não mistura os dados
+    if (xmlDaNota || fecharConferencia.manter || soNumeros(elNota("cnpj").value) !== cnpj || elNota("hospital").value !== hospital) { aviso.textContent = ""; return; }
+    const lgr = d.tipo && !semAcento(d.lgr).startsWith(semAcento(d.tipo) + " ") ? `${d.tipo} ${d.lgr}` : d.lgr;
+    elNota("cnpj").value = mostrarCnpj(cnpj);
+    elNota("tomador").value = d.nome;
+    elNota("endereco").value = [lgr, soNumeros(d.nro) || d.nro ? d.nro : "SN", d.cpl, d.bairro].filter(Boolean).join(", ");
+    elNota("cep").value = soNumeros(d.cep).padStart(d.cep ? 8 : 0, "0").replace(/^(\d{5})(\d{3})$/, "$1-$2");
+    cidadeDoCliente(/^[1-5]\d{6}$/.test(d.cMun) ? d.cMun : "");
+    if (!elNota("cidade").value.trim() && EMISSAO.municipios[d.cMun]) elNota("cidade").value = EMISSAO.municipios[d.cMun];
+    const falta = [["o endereço", lgr], ["o bairro", d.bairro], ["o CEP", d.cep]].filter(x => !x[1]).map(x => x[0]);
+    const inativo = d.situacao && semAcento(d.situacao) !== "ativa";
+    aviso.classList.toggle("text-danger", !!(inativo || falta.length));
+    aviso.textContent = `${inativo ? `Atenção: a situação deste CNPJ na Receita é ${d.situacao.toUpperCase()}. ` : ""}Dados da Receita${d.cidade ? `: ${d.cidade}/${d.uf}` : ""}. ${falta.length ? `No cadastro falta ${falta.join(" e ")}: complete. ` : ""}Confira também a cidade onde o serviço foi feito.`;
+    elNota("origem").textContent = "";
+    fecharConferencia(); guardarRascunho(); mostrarAvisosNota();
+}
+
 function trocarHospital() {
+    elNota("busca-aviso").textContent = "";
     const ultima = ultimaNotaDe(elNota("hospital").value.trim());
     desenharOs();
     if (!xmlDaNota) {
@@ -337,7 +390,7 @@ function limparNota() {
     const comPagamento = notasPorXml().find(i => i.fiscal.pagamento);
     elNota("pagamento").value = comPagamento ? comPagamento.fiscal.pagamento : EMISSAO.pagamento;
     elNota("xml").value = ""; elNota("status").value = "Pendente"; elNota("impostos").checked = true;
-    elNota("origem").textContent = "";
+    elNota("origem").textContent = ""; elNota("busca-aviso").textContent = "";
     desenharOs(); modoXml(); contarTexto();
 }
 
@@ -458,6 +511,9 @@ document.addEventListener("DOMContentLoaded", () => {
     ["garantia", "pagamento"].forEach(i => elNota(i).addEventListener("input", () => { refazerTexto(); guardarRascunho(); }));
     elNota("descricao").addEventListener("input", () => { textoMexido = true; contarTexto(); guardarRascunho(); });
     ["cnpj", "tomador", "endereco", "cep", "cidade", "valor"].forEach(i => elNota(i).addEventListener("input", guardarRascunho));
+    elNota("buscar").addEventListener("click", e => comBotao(e.currentTarget, buscarCliente));
+    elNota("cnpj").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); if (!elNota("buscar").disabled) elNota("buscar").click(); } });
+    elNota("cnpj").addEventListener("input", () => { elNota("busca-aviso").textContent = ""; });
     elNota("refazer").addEventListener("click", () => { refazerTexto(true); guardarRascunho(); });
     elNota("limpar").addEventListener("click", () => { localStorage.removeItem(RASCUNHO_NOTA); limparNota(); });
     elNota("xml").addEventListener("change", e => receberXml(e.target.files[0]));
