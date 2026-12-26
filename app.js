@@ -432,6 +432,7 @@ async function carregarDaNuvem() {
             
         if (cloud) {
             aplicarDados(cloud);
+            carregarRegistros();
             baseNuvem = fotografarNuvem(cloud);
             CONFIGS.forEach(c => { baseNuvem.config[c] = JSON.stringify(state[c]); });
 
@@ -450,6 +451,7 @@ async function carregarDaNuvem() {
             semInternet = true;
             baseNuvem = fotografarNuvem(pacote.base);
             aplicarDados(copiarDados(pacote.atual || pacote.base));
+            registrosProfissionais = pacote.registros || [];
             pendentesNoCelular = pacote.atual ? contarMudancas(calcularMudancas(baseNuvem, pacote.atual)) : 0;
             return;
         }
@@ -5547,8 +5549,10 @@ window.initPerfilSignature = function() {
 document.addEventListener("click", (e) => {
     if (e.target && e.target.closest("#btn-meu-perfil") && !e.target.closest("#btn-logout")) {
         initPerfilSignature();
+        abrirRegistroNoPerfil();
         openModal("modal-perfil");
     }
+    if (e.target && e.target.closest("#btn-salvar-registro")) salvarRegistroProfissional();
     if (e.target && e.target.id === "btn-clear-sig-perfil") {
         clearSignatureCanvas("sig-canvas-perfil");
     }
@@ -5733,11 +5737,88 @@ document.addEventListener("submit", (e) => {
 });
 
 // Visualizador de Laudo RAT
-// O registro profissional é pessoal: só aparece sob o nome do próprio titular
+// O registro profissional é pessoal: vem do banco depois do login e só aparece sob o nome do próprio titular.
+// O número nunca fica no código do site, que é público.
+let registrosProfissionais = [];
+let registrosProntos = Promise.resolve();
+
+function carregarRegistros() {
+    registrosProntos = (async () => {
+        try {
+            const { data, error } = await comPrazo(supabaseClient.rpc("registros_profissionais"), 20000);
+            if (error) throw error;
+            registrosProfissionais = data || [];
+            await mudarPacote({ registros: registrosProfissionais }).catch(() => {});
+        } catch (err) {
+            console.warn("Registro profissional não carregado:", err.message || err);
+            const p = await lerPacote();
+            if (p && p.registros) registrosProfissionais = p.registros;
+        }
+    })();
+    return registrosProntos;
+}
+
+function acharRegistro(nome) {
+    const partes = (n) => String(n || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/[^a-z]+/).filter(p => p.length > 2);
+    const a = partes(nome);
+    const mesmaPessoa = (r) => {
+        const b = partes(r.nome);
+        const [menor, maior] = a.length <= b.length ? [a, b] : [b, a];
+        return a.join(" ") === b.join(" ") ? a.length > 0 : menor.length > 1 && a[0] === b[0] && menor.every(p => maior.includes(p));
+    };
+    const achados = registrosProfissionais.filter(mesmaPessoa);
+    const exato = achados.find(r => partes(r.nome).join(" ") === a.join(" "));
+    return (exato || (achados.length === 1 ? achados[0] : null) || {}).registro || "";
+}
+
+const ehResponsavelTecnico = (nome) => /\bmaciel\b/i.test(nome || "") && /\b(monteiro|vale)\b/i.test(nome || "");
+
 function registroDoTecnico(nome) {
-    const n = String(nome || "").toLowerCase();
-    const titular = /\bmaciel\b/.test(n) && /\b(monteiro|vale)\b/.test(n);
-    return titular ? "Técnico em Eletrotécnica · CFT/CRT-07 nº 04399149221" : "Técnico de Campo";
+    return acharRegistro(nome) || (ehResponsavelTecnico(nome) ? "Técnico em Eletrotécnica · CFT/CRT-07" : "Técnico de Campo");
+}
+
+// A fiscalização exige o número no RAT: avisa em vez de deixar sair sem ele
+async function preencherRegistroNoRAT(nome) {
+    const campo = document.getElementById("rat-view-tecnico-registro");
+    campo.innerText = registroDoTecnico(nome);
+    campo.dataset.nome = nome || "";
+    await registrosProntos;
+    if (campo.dataset.nome !== (nome || "")) return; // outro laudo foi aberto
+    campo.innerText = registroDoTecnico(nome);
+    if (ehResponsavelTecnico(nome) && !acharRegistro(nome) && state.currentUser && state.currentUser.papel !== "cliente") {
+        uiAlert("Este RAT está sem o número do CFT. Antes de imprimir, o administrador precisa cadastrar em Perfil > Registro profissional. Se já cadastrou, abra o ERP com internet.");
+    }
+}
+
+// Só o administrador cadastra o registro, no Perfil
+async function abrirRegistroNoPerfil() {
+    const caixa = document.getElementById("perfil-registro");
+    const admin = state.currentUser && state.currentUser.papel === "admin";
+    caixa.style.display = admin ? "" : "none";
+    if (!admin) return;
+    await registrosProntos;
+    const atual = registrosProfissionais[0] || {};
+    document.getElementById("perfil-registro-nome").value = atual.nome || "Maciel Monteiro do Vale";
+    document.getElementById("perfil-registro-numero").value = atual.registro || "";
+}
+
+async function salvarRegistroProfissional() {
+    const nome = document.getElementById("perfil-registro-nome").value.trim();
+    const registro = document.getElementById("perfil-registro-numero").value.trim();
+    if (nome.length < 3) return uiAlert("Escreva o nome como aparece no RAT.");
+    if (registro && !/\d{5,}/.test(registro.replace(/[.\-\s]/g, ""))) return uiAlert("Escreva o registro completo, com o número.");
+    if (!registro && !confirm("Apagar o registro de " + nome + "? O RAT vai sair sem o número.")) return;
+    const botao = document.getElementById("btn-salvar-registro");
+    botao.disabled = true;
+    try {
+        const { data, error } = await comPrazo(supabaseClient.rpc("salvar_registro_profissional", { p_nome: nome, p_registro: registro }), 20000);
+        if (error) throw error;
+        registrosProfissionais = data || [];
+        await mudarPacote({ registros: registrosProfissionais }).catch(() => {});
+        uiAlert(registro ? "Registro salvo. Ele já aparece no RAT." : "Registro apagado.");
+    } catch (err) {
+        uiAlert("O registro não foi salvo. Confira a internet e tente de novo. " + (err.code === "42501" || err.code === "22023" ? err.message : ""));
+    } finally { botao.disabled = false; }
 }
 
 window.visualizarLaudoRAT = function(id) {
@@ -5759,7 +5840,7 @@ window.visualizarLaudoRAT = function(id) {
     document.getElementById("rat-view-resp-nome").innerText = tk.clienteNome || tk.responsavelNome || "Não informado";
     document.getElementById("rat-view-resp-cargo").innerText = tk.clienteCargo || tk.responsavelCargo || "Não informado";
     document.getElementById("rat-view-tecnico-assinatura-nome").innerText = tk.responsavelNome || "Não informado";
-    document.getElementById("rat-view-tecnico-registro").innerText = registroDoTecnico(tk.responsavelNome);
+    preencherRegistroNoRAT(tk.responsavelNome);
     
     // Assinatura do Cliente
     const sigImg = document.getElementById("rat-view-signature-img");
@@ -7155,4 +7236,5 @@ function setupSignatureImageImport(inputId, canvasId) {
         }
     });
 }
+
 

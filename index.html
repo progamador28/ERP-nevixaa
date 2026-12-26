@@ -1400,6 +1400,14 @@
                         </label>
                     </div>
                 </div>
+
+                <div id="perfil-registro" style="display: none; border-top: 1px solid var(--color-border); padding-top: 16px;">
+                    <label for="perfil-registro-nome" style="font-weight: 600;">Registro profissional</label>
+                    <p class="text-muted" style="font-size: 0.85rem; margin: 4px 0 12px;">Aparece no RAT, embaixo da assinatura do técnico. Só quem tem login recebe.</p>
+                    <div class="form-group" style="margin-bottom: 8px;"><input type="text" id="perfil-registro-nome" class="form-control" maxlength="120" autocomplete="off" aria-label="Nome como aparece no RAT"></div>
+                    <div class="form-group" style="margin-bottom: 8px;"><input type="text" id="perfil-registro-numero" class="form-control" maxlength="120" autocomplete="off" aria-label="Registro com o número" placeholder="Técnico em Eletrotécnica · CFT/CRT-07 nº ..."></div>
+                    <button type="button" class="btn btn-sm btn-secondary" id="btn-salvar-registro"><i class="fa-solid fa-id-card"></i> Salvar registro</button>
+                </div>
             </div>
             <div class="modal-footer">
                 <button class="btn btn-outline" data-close-modal="modal-perfil">Cancelar</button>
@@ -3078,7 +3086,7 @@
                                 </div>
                                 <div class="et-row">
                                     <strong>RESPONSÁVEL:</strong>
-                                    <span>Maciel M. do Vale · CFT/CRT-07 04399149221</span>
+                                    <span>Maciel M. do Vale · CFT/CRT-07</span>
                                 </div>
                             </div>
                             <div class="et-qr">
@@ -3111,7 +3119,7 @@
     </script>
     <!-- Script principal de lógica do aplicativo -->
     <script src="aplicativo.js?v=1.1"></script>
-    <script src="app.js?v=3.3"></script>
+    <script src="app.js?v=3.4"></script>
     <script src="danfse.js?v=1.0"></script>
     <script src="emissao.js?v=1.4"></script>
     <!-- SweetAlert2 -->
